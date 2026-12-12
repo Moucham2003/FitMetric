@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: fitmetric
+    runtime: node
+    plan: free
+    branch: feature/fitmetric-dashboard
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /healthz
+    autoDeployTrigger: "off"
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      - key: MONGODB_URI
+        sync: false

@@ -1,6 +1,24 @@
 # FitMetric
 
-FitMetric combines a browser-based adult measurement dashboard with an optional Express and MongoDB history service. The calculators still run offline.
+FitMetric is a full-stack fitness dashboard for adults. Enter measurements once to explore BMI, energy estimates, macronutrient splits and body composition. Save readings to track a weight goal and compare weekly or monthly trends.
+
+[Quick start](#run-locally) · [Analytics](#analytics-and-reports) · [API](#api) · [Deployment guide](docs/DEPLOY.md)
+
+| BMI dashboard | Progress report |
+| --- | --- |
+| ![BMI dashboard in light mode](docs/dash.webp) | ![Weight chart and weekly report in dark mode](docs/trends.webp) |
+
+Screenshots use fictional data. Open either image for a larger view.
+
+## Architecture
+
+| Layer | Implementation |
+| --- | --- |
+| Interface | HTML, CSS and JavaScript with responsive layouts, dark mode and SVG charts |
+| API | Node.js, Express 5, Joi request validation and central error handling |
+| Persistence | MongoDB, Mongoose and optional browser-only guest storage |
+| Accounts | Salted scrypt password hashes, revocable cookie sessions and scoped readings |
+| Tests | Node test runner, Supertest, jsdom and a temporary MongoDB instance |
 
 ## Run locally
 
@@ -21,6 +39,10 @@ For guest use, select **Reading history → MongoDB on this server** under Measu
 
 - **Existing MongoDB** — Copy `.env.example` to `.env`, set MONGODB_URI and run `npm start`. Keep credentials out of git. The local development command ignores this URI and uses its own database.
 - **Browser only** — Open index.html directly or use VS Code Live Server. Account and server storage controls are hidden in this mode.
+
+## Deployment
+
+The [Render Blueprint](render.yaml) and [Atlas setup guide](docs/DEPLOY.md) cover hosting the Express app. Production requires a MongoDB SRV connection string and an HTTPS reverse proxy. The readiness endpoint is GET /healthz. Keep database credentials in the hosting environment.
 
 ## Explore the dashboard
 
@@ -45,7 +67,7 @@ If you set a goal, the report compares the latest weight in the range with your 
 
 Browser history stores weight, BMI and time. MongoDB mode sends height and weight only when you save. The server adds the timestamp and calculates BMI from the stored measurements. Guest goals and the theme remain in browser storage. Account goals are saved in MongoDB. Reset leaves saved records intact.
 
-The server binds to loopback for personal development. For guest MongoDB history, each browser origin creates a random 256-bit bearer key in local storage. MongoDB stores its SHA-256 hash with each reading. Anyone with the key can read, change or delete that history. Anyone with direct database access can see the stored measurements. Guest keys cannot be recovered. Delete guest server records from History before clearing site data if you want them removed. Clearing site data alone loses access and leaves server records in place. Keep this development setup private.
+Local mode binds to loopback for personal development. For guest MongoDB history, each browser origin creates a random 256-bit bearer key in local storage. MongoDB stores its SHA-256 hash with each reading. Anyone with the key can read, change or delete that history. Anyone with direct database access can see the stored measurements. Guest keys cannot be recovered. Delete guest server records from History before clearing site data if you want them removed. Clearing site data alone loses access and leaves server records in place. Keep the local database private.
 
 ## API
 

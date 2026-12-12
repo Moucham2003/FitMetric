@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const app = require('./app');
+const configuration = require('./config');
 const { Account, Session } = require("./models/account");
 
 let localDB;
@@ -9,9 +10,10 @@ async function disconnect() {
 }
 
 async function start() {
-  const port = Number(process.env.PORT || 3000);
-  let uri = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/fitmetric';
-  if (process.argv.includes('--local')) {
+  const local = process.argv.includes('--local');
+  const {port,host,uri:connectionString} = configuration(process.env,local);
+  let uri = connectionString;
+  if (local) {
     const { MongoMemoryServer } = require('mongodb-memory-server-core');
     const path = require('node:path');
     const dbPath = path.join(require('node:os').homedir(), '.fitmetric', 'db');
@@ -21,10 +23,10 @@ async function start() {
     });
     uri = localDB.getUri('fitmetric');
   }
-  await mongoose.connect(uri, { serverSelectionTimeoutMS: 5000 });
+  await mongoose.connect(uri, { serverSelectionTimeoutMS: 10000, tls: process.env.NODE_ENV === 'production' ? true : undefined });
   await Promise.all([Account.init(), Session.init()]);
-  const server = app.listen(port, '127.0.0.1', () => {
-    console.log('FitMetric running at http://127.0.0.1:' + port);
+  const server = app.listen(port, host, () => {
+    console.log(host === '127.0.0.1' ? 'FitMetric running at http://127.0.0.1:' + port : 'FitMetric listening on port ' + port);
   });
   server.on('error', async err => {
     console.error('Server failed to start:', err.code);
