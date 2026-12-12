@@ -2,7 +2,7 @@
 
 FitMetric is a full-stack fitness dashboard for adults. Enter measurements once to explore BMI, energy estimates, macronutrient splits and body composition. Save readings to track a weight goal and compare weekly or monthly trends.
 
-[Quick start](#run-locally) · [Analytics](#analytics-and-reports) · [API](#api) · [Deployment guide](docs/DEPLOY.md)
+[**Open FitMetric**](https://fitmetric-moucham.onrender.com) · [Quick start](#run-locally) · [Analytics](#analytics-and-reports) · [API](#api) · [Deployment guide](docs/DEPLOY.md)
 
 | BMI dashboard | Progress report |
 | --- | --- |
