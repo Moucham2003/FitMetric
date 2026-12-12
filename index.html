@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
+  <!-- server-mode -->
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>FitMetric · Health calculators</title>
@@ -57,7 +58,13 @@
       </label>
       <button class="primary"><b id="action">Calculate BMI</b> <span>→</span></button>
       <p id="error" role="alert"></p>
-      <small>For adults aged 20 and older. Readings are saved on this device only when you choose to save.</small>
+      <label id="storageRow" hidden>Reading history
+        <select id="storage">
+          <option value="browser">This browser</option>
+          <option value="database">MongoDB on this server</option>
+        </select>
+      </label>
+      <small id="storageNote">For adults aged 20 and older. Readings are saved in this browser only when you choose to save.</small>
     </form>
     <section>
       <article id="result" tabindex="-1" aria-live="polite"></article>

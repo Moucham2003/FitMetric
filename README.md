@@ -1,10 +1,24 @@
 # FitMetric
 
-FitMetric is a browser-based adult measurement dashboard. It runs with plain HTML, CSS and JavaScript. No build, account or server API is required.
+FitMetric combines a browser-based adult measurement dashboard with an optional Express and MongoDB history service. The calculators still run offline.
 
 ## Run locally
 
-Open **index.html** or use VS Code Live Server. For stable local storage, serve the project from the same origin each time. For example, run `python -m http.server 8000` and open http://localhost:8000.
+Use Node.js 22.9+ (tested on Node 24) and npm. Run these commands in the repository folder.
+
+```sh
+npm ci
+npm run local
+```
+
+Open **http://127.0.0.1:3000**. The first local start downloads MongoDB for your platform. Leave the terminal running and press Ctrl+C to stop. The local development database persists in `~/.fitmetric/db` under your home directory. Run only one instance against this directory.
+
+Select **Reading history → MongoDB on this server** under Measurements. Calculate and save a reading, refresh, and open History. The selector switches between two separate histories. No existing browser data is imported. Live Server, localhost and 127.0.0.1 can have different browser storage even on the same machine.
+
+### Other ways to run
+
+- **Existing MongoDB** — Copy `.env.example` to `.env`, set MONGODB_URI and run `npm start`. Keep credentials out of git. The local development command ignores this URI and uses its own database.
+- **Browser only** — Open index.html directly or use VS Code Live Server. Server storage is hidden in this mode.
 
 ## Explore the dashboard
 
@@ -17,7 +31,22 @@ Open **index.html** or use VS Code Live Server. For stable local storage, serve 
 
 ## Privacy
 
-Saving a reading stores weight, BMI and time. Setting a goal stores starting and target weights separately. The theme preference is stored on change. All three use browser local storage. Anyone sharing the browser profile can see saved data. Delete individual readings in History and clear the goal separately. Reset only clears the form back to examples. Local files and private browsing may restrict storage.
+Browser history stores weight, BMI and time. MongoDB mode sends height and weight only when you save. The server adds the timestamp and calculates BMI from the stored measurements. Goals and theme remain in browser storage. Reset leaves saved records intact.
+
+The server binds to loopback for personal development. Each browser origin creates a random 256-bit bearer key in local storage. MongoDB stores its SHA-256 hash with each reading. Anyone with the key can read, change or delete that history. Anyone with direct database access can see the stored measurements. There are no user accounts, cross-device sync or key recovery yet. Delete server records from History before clearing site data if you want them removed. Clearing site data alone loses access and leaves server records in place. Keep this development setup private.
+
+## API
+
+Requests require an Authorization header with a Bearer token of 64 lowercase hex characters. Write bodies must be JSON with numeric cm (90–250) and kg (20–350). The server rejects extra fields. All routes use the requesting key's scope.
+
+| Method and route | Response |
+| --- | --- |
+| GET /api/readings | 200 with newest readings first |
+| POST /api/readings | 201 with the saved reading |
+| PUT /api/readings/:id | 200 with corrected measurements and original timestamp |
+| DELETE /api/readings/:id | 204 on deletion |
+
+Express serves the HTML view and its two assets. Routes and Joi validation live in server/routes and server/middleware, request handlers in server/controllers and the Mongoose schema in server/models. Updating a reading is API-only.
 
 ## Methods and limits
 
@@ -29,5 +58,8 @@ Saving a reading stores weight, BMI and time. Setting a goal stores starting and
 These estimates are for general information. They cannot diagnose a condition or determine an individual diet. Energy estimates exclude pregnancy and breastfeeding.
 
 ## Regression checks
+
+Run `npm test` after `npm ci`. The integration suite starts a temporary MongoDB instance, independent of your saved history. The first test run may need an internet connection to download MongoDB. Supertest checks request validation, CRUD and isolation. jsdom exercises the calculator against the running API.
+
 
 Run `node tests/dashboard.cjs` in the project root. The dependency-free tests simulate form controls and local storage. They cover unit conversion, BMI boundaries, profile requirements, both energy equations, macro adjustments, body composition, gain and loss goals, history and theme selection. Browser rendering and print layout need separate visual testing.

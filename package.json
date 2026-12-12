@@ -1,0 +1,23 @@
+{
+  "name": "fitmetric",
+  "version": "0.3.0",
+  "private": true,
+  "engines": {
+    "node": ">=22.9.0"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server/start.js",
+    "test": "node tests/dashboard.cjs && node --test tests/api.test.cjs",
+    "local": "node server/start.js --local"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "joi": "^18.3.2",
+    "mongoose": "^9.13.4"
+  },
+  "devDependencies": {
+    "jsdom": "^26.1.0",
+    "mongodb-memory-server-core": "^10.4.3",
+    "supertest": "^7.3.2"
+  }
+}

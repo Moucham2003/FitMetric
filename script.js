@@ -8,6 +8,11 @@
   let reading;
   let sample = true;
   let saved = false;
+  let saving = false;
+  let savedId;
+  const serverEnabled = Boolean(document.querySelector('meta[name="fitmetric-api"]')?.content);
+  const remote = () => serverEnabled && $('#storage').value === 'database';
+  let historyRequest = 0;
   let original = null;
 
   const WHO = [
@@ -246,8 +251,8 @@
     if (needsProfile() && (!reading.age || !reading.sex)) return empty('Enter age and sex under Additional details to use this calculator.');
     $('#guide').hidden = false;
     $('#goalPanel').hidden = $('#mix').hidden = true;
-    $('#status').textContent = sample ? 'Sample · Enter your measurements' : saved ? 'Saved on this device' : 'Current reading';
-    $('#save').disabled = sample || saved;
+    $('#status').textContent = sample ? 'Sample · Enter your measurements' : saving ? 'Saving…' : saved ? (remote() ? 'Saved to MongoDB' : 'Saved in this browser') : 'Current reading';
+    $('#save').disabled = sample || saved || saving;
     $('#print').disabled = sample;
     if (energyPage()) return energy(reading);
     if (page === 'goals') return goal();
@@ -292,24 +297,81 @@
     return items.filter(r => [r.time,r.bmi,r.kg].every(Number.isFinite));
   }
 
-  $('#save').onclick = () => {
-    if (!reading || sample || saved) return;
+  // A random capability separates browser profiles until named accounts exist.
+  function historyKey() {
+    const name = 'fitmetric.server-key.v1';
+    let token = localStorage.getItem(name);
+    if (!token) {
+      token = Array.from(crypto.getRandomValues(new Uint8Array(32)),
+        byte => byte.toString(16).padStart(2, '0')).join('');
+      localStorage.setItem(name, token);
+    }
+    return token;
+  }
+
+  async function api(method, id = '', data) {
+    const response = await fetch('/api/readings' + (id ? '/' + encodeURIComponent(id) : ''), {
+      method,
+      headers: { Authorization: 'Bearer ' + historyKey(), 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+      redirect: 'error',
+      signal: AbortSignal.timeout(10000)
+    });
+    if (!response.ok) throw new Error('Reading request failed');
+    if (response.status !== 204) return response.json();
+  }
+
+  function storageNotice() {
+    $('#storageRow').hidden = !serverEnabled;
+    $('#storageNote').textContent = remote()
+      ? 'Save sends height and weight to this server. History is separate from local readings. Clearing browser data loses access to server records.'
+      : 'For adults aged 20 and older. Readings are saved in this browser only when you choose to save.';
+  }
+
+  if (serverEnabled) {
     try {
-      const { kg, bmi } = reading;
-      localStorage.setItem(key, JSON.stringify([{time:Date.now(),kg,bmi},...history()]));
-      saved = true;
+      if (localStorage.getItem('fitmetric.mode') === 'database') $('#storage').value = 'database';
+    } catch {}
+  }
+  storageNotice();
+
+  $('#save').onclick = async () => {
+    if (!reading || sample || saved || saving) return;
+    const current = reading;
+    const { cm, kg, bmi } = current;
+    const database = remote();
+    saving = true;
+    $('#storage').disabled = $('#save').disabled = true;
+    let failed = false;
+    try {
+      if (database) {
+        $('#status').textContent = 'Saving…';
+        savedId = (await api('POST', '', { cm, kg })).id;
+      } else {
+        savedId = Date.now();
+        localStorage.setItem(key, JSON.stringify([{time:savedId,kg,bmi},...history()]));
+      }
+      if (current === reading && database === remote()) saved = true;
+    } catch { failed = true; }
+    finally {
+      saving = false;
+      $('#storage').disabled = false;
       render();
-    } catch {
-      $('#status').textContent = 'Unable to save in this browser.';
+      if (failed) $('#status').textContent = database
+        ? 'Save unconfirmed. Check server history before retrying.'
+        : 'Unable to save in this browser.';
     }
   };
 
-  function showHistory() {
+  async function showHistory() {
     const entries = $('#entries');
+    const request = ++historyRequest;
+    const database = remote();
     try {
-      const items = history();
-      entries.innerHTML = '<p>Saved in this browser only.</p>';
-      if (!items.length) entries.textContent = 'No saved readings yet. Calculate your BMI and choose Save reading.';
+      if (database) entries.textContent = 'Loading server history…';
+      const items = database ? await api('GET') : history();
+      if (request !== historyRequest) return;
+      entries.innerHTML = database ? '<p>MongoDB · this browser’s records</p>' : '<p>Saved in this browser only.</p>';
       $('#filters').hidden = items.length < 2;
       if (items.length > 1) {
         const bmiMode = $('#series').value === 'bmi';
@@ -322,28 +384,36 @@
           <svg viewBox="0 0 400 100" aria-label="Reading trend"><polyline points="${points.join(' ')}"/>
           ${points.map(([x,y],i) => `<circle cx="${x}" cy="${y}" r="3" fill="white"><title>${display(values[i])}</title></circle>`).join('')}</svg>`;
       }
-      items.forEach(({kg,bmi,time},index) => {
+      items.forEach(({kg,bmi,time,id},index) => {
         const row = document.createElement('div');
         row.className = 'row';
         row.innerHTML = `<div>${weight(kg)} · BMI ${bmi.toFixed(2)}<br><small>${new Date(time).toLocaleString()}</small></div><button>Delete</button>`;
-        row.querySelector('button').onclick = () => {
+        row.querySelector('button').onclick = async event => {
           if (!confirm('Delete this reading?')) return;
+          event.currentTarget.disabled = true;
           try {
-            const current = history();
-            if (current[index]?.time === time) {
+            if (database) {
+              await api('DELETE', id);
+            } else {
+              const current = history();
+              if (current[index]?.time !== time) return showHistory();
               current.splice(index,1);
               localStorage.setItem(key,JSON.stringify(current));
-              if (reading && saved && reading.kg === kg && reading.bmi === bmi) {
-                saved = false;
-                render();
-              }
             }
-            showHistory();
-          } catch { entries.textContent = 'Could not delete this reading.'; }
+            if (saved && database === remote() && savedId === (database ? id : time)) {
+              saved = false;
+              render();
+            }
+            await showHistory();
+          } catch { entries.textContent = 'Could not confirm deletion. Reopen History to check.'; }
         };
         entries.append(row);
       });
-    } catch { entries.textContent = 'History is unavailable in this browser.'; }
+    } catch {
+      if (request !== historyRequest) return;
+      $('#filters').hidden = true;
+      entries.textContent = database ? 'Server history unavailable. Check your server and MongoDB.' : 'History is unavailable in this browser.';
+    }
   }
 
   $('#series').onchange = $('#limit').onchange = showHistory;
@@ -351,6 +421,12 @@
   $('#close').onclick = () => $('dialog').close();
   $('#print').onclick = () => window.print();
   form.oninput = e => {
+    if (e.target.id === 'storage') {
+      try { localStorage.setItem('fitmetric.mode', e.target.value); } catch {}
+      saved = false;
+      storageNotice();
+      return render();
+    }
     if (e.target.name === 'unit') return switchUnits();
     if (e.target.id === 'activity') return render();
     original = reading = null;
@@ -371,6 +447,7 @@
     }
   };
   form.onreset = () => {
+    const mode = $('#storage').value;
     sample = true;
     saved = false;
     original = null;
@@ -378,6 +455,7 @@
     $('#more').open = $('#guide').open = $('#guide').hidden = false;
     fail('');
     queueMicrotask(() => {
+      $('#storage').value = mode;
       $('#protein').value = 20;
       $('#fat').value = 30;
       choose(page);
