@@ -147,3 +147,20 @@ progress{accent-color:var(--lime);margin-top:24px}
  .split{print-color-adjust:exact}
 }
 #storageRow{display:block;margin-top:20px}
+
+/* Account controls */
+#accountButton{background:var(--green);color:white}
+.dark #accountButton{color:#102e24}
+#accountDialog form{border:0;padding:0;margin:16px 0}
+#accountDialog label{display:block;margin:14px 0}
+#accountDialog input{display:block;width:100%;border-radius:10px;border:1px solid var(--line);padding:11px;margin-top:5px;font-size:16px}
+#accountDialog p,#storageNote{overflow-wrap:anywhere}
+#accountDialog p{font-size:14px;margin:10px 0}
+#accountClose{border:0;font-size:23px;padding:5px 10px}
+#accountSwitch,#logout{margin:auto}
+@media(max-width:500px){
+ nav:has(#accountButton:not([hidden])){flex-wrap:wrap;height:auto;padding:10px 0}
+ #accountButton:not([hidden])~#history{font-size:0;gap:0}
+ #accountButton:not([hidden])~#history svg{display:block}
+ #accountButton{padding:9px 6px}
+}

@@ -11,8 +11,9 @@
 <body>
 <header><nav>
   <strong class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#165949" stroke="none"/><path stroke="#cefa86" d="M5 19h7l4-10 5 18 4-11 2 3h4"/></svg>FitMetric</strong>
+  <button id="accountButton" hidden>Sign in</button>
   <button id="theme" title="Toggle dark mode" aria-label="Dark mode" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z"/></svg></button>
-  <button id="history"><svg viewBox="0 0 24 24"><path d="M3 5v5h5M3 10a9 9 0 1 1 2 8M12 7v5l3 2"/></svg>History</button>
+  <button id="history" aria-label="History"><svg viewBox="0 0 24 24"><path d="M3 5v5h5M3 10a9 9 0 1 1 2 8M12 7v5l3 2"/></svg>History</button>
   <button id="print" aria-label="Print report" title="Print or save as PDF"><svg viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6z"/></svg></button>
 </nav>
   <div id="pages" role="group" aria-label="Calculators">
@@ -81,7 +82,7 @@
         <label>Target weight<span class="field"><input id="target" required type="number" step="any"><span id="goalUnit">kg</span></span></label>
         <div class="row"><button id="setGoal">Set goal</button><button id="clearGoal">Clear goal</button></div>
         <p id="goalMsg" role="status"></p>
-        <small>Setting a goal saves your starting and target weights in this browser. Update your measurements to see progress.</small>
+        <small id="goalNote">Setting a goal saves your starting and target weights in this browser. Update your measurements to see progress.</small>
       </div>
       <div id="stats"></div>
       <details id="guide"><summary>Understanding your result</summary><div id="info"></div></details>
@@ -89,13 +90,30 @@
   </div>
   <footer>BMI is a screening measure. It cannot distinguish fat from muscle or diagnose a condition. <a href="https://www.cdc.gov/bmi/adult-calculator/bmi-categories.html">CDC adult BMI guide ↗</a></footer>
 </main>
-<dialog aria-labelledby="title">
+<dialog id="historyDialog" aria-labelledby="title">
   <div class="row"><h2 id="title">Reading history</h2><button id="close" aria-label="Close">×</button></div>
   <div id="filters" class="pair" hidden>
     <label>Trend<select id="series"><option value="kg">Weight</option><option value="bmi">BMI</option></select></label>
     <label>Readings<select id="limit"><option>7</option><option selected>30</option><option>90</option></select></label>
   </div>
   <div id="entries"></div>
+</dialog>
+<dialog id="accountDialog" aria-labelledby="accountTitle">
+  <div class="row">
+    <h2 id="accountTitle">Sign in</h2>
+    <button id="accountClose" aria-label="Close account dialog">×</button>
+  </div>
+  <p id="accountIntro"></p>
+  <form id="accountForm" method="post">
+    <label id="nameRow">Display name<input id="displayName" autocomplete="nickname" maxlength="50" required></label>
+    <label>Email<input type="email" id="email" name="email" autocomplete="username" required maxlength="254"></label>
+    <label id="passwordRow">Password<input type="password" id="password" name="password" autocomplete="current-password" required minlength="12" maxlength="128"></label>
+    <label id="unitsRow">Preferred units<select id="preferred"><option value="metric">Metric</option><option value="imperial">Imperial</option></select></label>
+    <p role="status" id="accountMessage"></p>
+    <button id="accountSubmit" class="primary">Sign in</button>
+  </form>
+  <button id="accountSwitch">Create an account</button>
+  <button id="logout" hidden>Sign out</button>
 </dialog>
 </body>
 </html>

@@ -16,6 +16,7 @@ $('#cm').value=170
 $('#wt').value=68
 require(process.cwd()+'/script.js')
 const f=$('#measure')
+f.elements={namedItem:()=>f.unit}
 const submit=()=>f.onsubmit({preventDefault(){}})
 const edit=(id,v)=>{$(id).value=v;f.oninput({target:$(id)})}
 assert.match($('#result').innerHTML,/23.5/)

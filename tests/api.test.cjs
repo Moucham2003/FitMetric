@@ -103,3 +103,119 @@ test('dashboard switches stores, saves, retrieves and deletes via HTTP', async t
   await el('limit').onchange();
   assert.match(el('entries').textContent,/75.0 kg/);
 });
+
+const {Account,Session} = require('../server/models/account');
+const credentials = {name:'Test Person',email:'person@example.com',password:'unique test password 77'};
+const auth = (client, method, endpoint = '', id = '') => {
+  const req = client[method]('/api/account'+endpoint).set('X-FitMetric','dashboard');
+  return id ? req.set('X-FitMetric-Account',id) : req;
+};
+
+test('account lifecycle, validation, isolation, revoked and expired sessions', async () => {
+  const a = request.agent(server), b = request.agent(server);
+  await a.post('/api/account/register').send(credentials).expect(403);
+  await auth(a,'post','/register').set('Origin','https://example.com').send(credentials).expect(403);
+  await auth(a,'post','/register').send({...credentials,password:'short'}).expect(400);
+  const created = await auth(a,'post','/register').send(credentials).expect(201);
+  const cookie = created.headers['set-cookie'][0];
+  assert.match(cookie,/HttpOnly/);
+  assert.match(cookie,/SameSite=Strict/);
+  const id = created.body.id;
+  assert.deepEqual(Object.keys(created.body).sort(),['email','goal','id','name','units']);
+  const stored = await Account.findById(id).select('+passwordHash +salt');
+  assert.notEqual(stored.passwordHash,credentials.password);
+  assert.equal(stored.passwordHash.length,128);
+  await auth(b,'post','/register').send({...credentials,email:'PERSON@example.com'}).expect(409);
+  const second = await auth(b,'post','/register').send({...credentials,email:'second@example.com'}).expect(201);
+  const secondId = second.body.id;
+  const goal = {start:70,target:75};
+  await auth(a,'patch','',id).send({email:'change@example.com'}).expect(400);
+  await auth(a,'patch','',id).send({goal:{start:70,target:70}}).expect(400);
+  await auth(a,'patch','',id).send({name:'New Name',units:'imperial',goal}).expect(200);
+  const reading = await auth(a,'post','/readings',id).send(payload).expect(201);
+  const endpoint = '/readings/'+reading.body.id;
+  await auth(b,'get','/readings',secondId).expect(200,[]);
+  await auth(b,'get','/readings',id).expect(401);
+  await auth(b,'delete',endpoint,secondId).expect(404);
+  await auth(b,'put',endpoint,secondId).send(payload).expect(404);
+  await api('get').expect(200,[]);
+  await auth(a,'post','/logout',id).expect(204);
+  await auth(request(server),'get','/readings',id).set('Cookie',cookie.split(';')[0]).expect(401);
+  const {email,password} = credentials;
+  await auth(a,'post','/login').send({email,password:'incorrect password'}).expect(401);
+  const login = await auth(a,'post','/login').send({email,password}).expect(200);
+  assert.equal(login.body.name,'New Name');
+  assert.deepEqual(login.body.goal,goal);
+  assert.equal(login.body.units,'imperial');
+  await auth(a,'get','/readings',id).expect(200,[reading.body]);
+  await auth(a,'delete',endpoint,id).expect(204);
+  await Session.updateMany({user:id},{expiresAt:new Date(0)});
+  await auth(a,'get','/readings',id).expect(401);
+});
+
+test('dashboard account flow with cookies and isolated goals', async t => {
+  let cookie = '';
+  const dom = await JSDOM.fromURL(origin, {
+    resources:'usable',runScripts:'dangerously',
+    beforeParse(w) {
+      w.AbortSignal=AbortSignal;
+      w.matchMedia=()=>({matches:false});
+      w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
+      w.HTMLDialogElement.prototype.close=function(){this.open=false;};
+      w.fetch=async (path,opts)=>{
+        const res=await fetch(new URL(path,origin), {...opts,headers:{...opts.headers,cookie,origin}});
+        const set=res.headers.get('set-cookie');
+        if (set) cookie=set.split(';')[0];
+        return res;
+      };
+    }
+  });
+  t.after(()=>dom.window.close());
+  const w=dom.window;
+  const el=id=>w.document.getElementById(id);
+  const wait=async condition=>{
+    for(let i=0;i<200;i++) {
+      if (condition()) return;
+      await new Promise(resolve=>setTimeout(resolve,20));
+    }
+    assert.fail('Account UI timeout: '+el('accountMessage').textContent);
+  };
+  await wait(()=>w.document.readyState==='complete'&&!el('accountButton').disabled);
+  el('accountButton').click();
+  el('accountSwitch').click();
+  el('displayName').value='Sample';
+  el('email').value='ui@example.com';
+  el('password').value=credentials.password;
+  el('accountForm').requestSubmit();
+  await wait(()=>el('accountButton').textContent==='Profile');
+  assert.equal(el('storageRow').hidden,true);
+  el('accountButton').click();
+  el('preferred').value='imperial';
+  el('accountForm').requestSubmit();
+  await wait(()=>el('accountMessage').textContent==='Profile saved.');
+  assert.equal(el('mass').textContent,'lb');
+  el('accountClose').click();
+  el('wt').value=160;
+  el('wt').dispatchEvent(new w.Event('input',{bubbles:true}));
+  el('measure').requestSubmit();
+  await el('save').onclick();
+  assert.equal(el('status').textContent,'Saved to your account');
+  el('goals').click();
+  el('target').value=170;
+  await el('setGoal').onclick();
+  assert.match(el('goalMsg').textContent,/your account/);
+  assert.equal(w.localStorage.getItem('fitmetric.goal.v1'),null);
+  el('accountButton').click();
+  await el('logout').onclick();
+  assert.equal(el('accountButton').textContent,'Sign in');
+  assert.equal(el('wt').value,'68');
+  assert.equal(el('storageRow').hidden,false);
+  el('accountButton').click();
+  el('email').value='ui@example.com';
+  el('password').value=credentials.password;
+  el('accountForm').requestSubmit();
+  await wait(()=>el('accountButton').textContent==='Profile');
+  assert.equal(el('mass').textContent,'lb');
+  await el('limit').onchange();
+  assert.match(el('entries').textContent,/160.0 lb/);
+});

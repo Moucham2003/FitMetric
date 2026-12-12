@@ -11,7 +11,9 @@
   let saving = false;
   let savedId;
   const serverEnabled = Boolean(document.querySelector('meta[name="fitmetric-api"]')?.content);
-  const remote = () => serverEnabled && $('#storage').value === 'database';
+  let account = null;
+  let auth;
+  const remote = () => Boolean(account) || (serverEnabled && $('#storage').value === 'database');
   let historyRequest = 0;
   let original = null;
 
@@ -55,7 +57,7 @@
   function switchUnits() {
     original ??= measurements();
     const { cm, kg, waist } = original;
-    setUnits(form.unit.value === 'imperial');
+    setUnits(form.elements.namedItem("unit").value === 'imperial');
     const inches = rounded(cm / 2.54);
     const put = (id, n) => $(id).value = Number.isFinite(n) ? rounded(n) : '';
     put('#ft', Math.floor(inches / 12));
@@ -188,7 +190,7 @@
     $('#goalUnit').textContent = imperial ? 'lb' : 'kg';
     $('#goalMsg').textContent = '';
     let stored;
-    try { stored = JSON.parse(localStorage.getItem(goalKey)); }
+    try { stored = account ? account.goal : JSON.parse(localStorage.getItem(goalKey)); }
     catch { $('#goalMsg').textContent = 'Goal storage unavailable.'; }
     const { start, target } = stored || {};
     const active = [start,target].every(n => Number.isFinite(n) && n >= 20 && n <= 350) && start !== target;
@@ -208,7 +210,7 @@
     `<progress max="100" value="${progress}" aria-label="Goal progress"></progress>`);
   }
 
-  $('#setGoal').onclick = () => {
+  $('#setGoal').onclick = async () => {
     if (!reading || sample) return;
     const target = value('#target') / (imperial ? lb : 1);
     if (!(target >= 20 && target <= 350) || Math.abs(target-reading.kg) < 0.001) {
@@ -216,13 +218,20 @@
       return;
     }
     try {
-      localStorage.setItem(goalKey, JSON.stringify({start:reading.kg,target}));
+      const next = {start:reading.kg,target};
+      if (account) account = await auth.request('', 'PATCH', {goal:next});
+      else localStorage.setItem(goalKey, JSON.stringify(next));
+      if (page !== 'goals' || !reading) return;
       goal();
-      $('#goalMsg').textContent = 'Goal saved in this browser.';
+      $('#goalMsg').textContent = account ? 'Goal saved to your account.' : 'Goal saved in this browser.';
     } catch { $('#goalMsg').textContent = 'Unable to save this goal.'; }
   };
-  $('#clearGoal').onclick = () => {
-    try { localStorage.removeItem(goalKey); goal(); }
+  $('#clearGoal').onclick = async () => {
+    try {
+      if (account) account = await auth.request('', 'PATCH', {goal:null});
+      else localStorage.removeItem(goalKey);
+      if (page === 'goals' && reading) goal();
+    }
     catch { $('#goalMsg').textContent = 'Unable to clear this goal.'; }
   };
   for (const id of Object.keys(pages)) $('#'+id).onclick = () => choose(id);
@@ -251,7 +260,7 @@
     if (needsProfile() && (!reading.age || !reading.sex)) return empty('Enter age and sex under Additional details to use this calculator.');
     $('#guide').hidden = false;
     $('#goalPanel').hidden = $('#mix').hidden = true;
-    $('#status').textContent = sample ? 'Sample · Enter your measurements' : saving ? 'Saving…' : saved ? (remote() ? 'Saved to MongoDB' : 'Saved in this browser') : 'Current reading';
+    $('#status').textContent = sample ? 'Sample · Enter your measurements' : saving ? 'Saving…' : saved ? (account ? 'Saved to your account' : remote() ? 'Saved to MongoDB' : 'Saved in this browser') : 'Current reading';
     $('#save').disabled = sample || saved || saving;
     $('#print').disabled = sample;
     if (energyPage()) return energy(reading);
@@ -297,7 +306,7 @@
     return items.filter(r => [r.time,r.bmi,r.kg].every(Number.isFinite));
   }
 
-  // A random capability separates browser profiles until named accounts exist.
+  // Phase 3 guest histories keep their original browser key.
   function historyKey() {
     const name = 'fitmetric.server-key.v1';
     let token = localStorage.getItem(name);
@@ -310,6 +319,7 @@
   }
 
   async function api(method, id = '', data) {
+    if (account) return auth.request('/readings' + (id ? '/' + encodeURIComponent(id) : ''), method, data);
     const response = await fetch('/api/readings' + (id ? '/' + encodeURIComponent(id) : ''), {
       method,
       headers: { Authorization: 'Bearer ' + historyKey(), 'Content-Type': 'application/json' },
@@ -322,7 +332,12 @@
   }
 
   function storageNotice() {
-    $('#storageRow').hidden = !serverEnabled;
+    $('#storageRow').hidden = !serverEnabled || Boolean(account);
+    $('#goalNote').textContent = account ? 'Your starting and target weights are saved to this account.' : 'Setting a goal saves your starting and target weights in this browser.';
+    if (account) {
+      $('#storageNote').textContent = 'Signed in as ' + account.name + '. Save adds your height and weight to your account.';
+      return;
+    }
     $('#storageNote').textContent = remote()
       ? 'Save sends height and weight to this server. History is separate from local readings. Clearing browser data loses access to server records.'
       : 'For adults aged 20 and older. Readings are saved in this browser only when you choose to save.';
@@ -338,6 +353,7 @@
   $('#save').onclick = async () => {
     if (!reading || sample || saved || saving) return;
     const current = reading;
+    const identity = account?.id;
     const { cm, kg, bmi } = current;
     const database = remote();
     saving = true;
@@ -351,7 +367,7 @@
         savedId = Date.now();
         localStorage.setItem(key, JSON.stringify([{time:savedId,kg,bmi},...history()]));
       }
-      if (current === reading && database === remote()) saved = true;
+      if (current === reading && identity === account?.id && database === remote()) saved = true;
     } catch { failed = true; }
     finally {
       saving = false;
@@ -371,7 +387,7 @@
       if (database) entries.textContent = 'Loading server history…';
       const items = database ? await api('GET') : history();
       if (request !== historyRequest) return;
-      entries.innerHTML = database ? '<p>MongoDB · this browser’s records</p>' : '<p>Saved in this browser only.</p>';
+      entries.innerHTML = account ? '<p>Your account history</p>' : database ? '<p>MongoDB · this browser’s records</p>' : '<p>Saved in this browser only.</p>';
       $('#filters').hidden = items.length < 2;
       if (items.length > 1) {
         const bmiMode = $('#series').value === 'bmi';
@@ -417,8 +433,8 @@
   }
 
   $('#series').onchange = $('#limit').onchange = showHistory;
-  $('#history').onclick = () => { showHistory(); $('dialog').showModal(); };
-  $('#close').onclick = () => $('dialog').close();
+  $('#history').onclick = () => { showHistory(); $('#historyDialog').showModal(); };
+  $('#close').onclick = () => $('#historyDialog').close();
   $('#print').onclick = () => window.print();
   form.oninput = e => {
     if (e.target.id === 'storage') {
@@ -460,8 +476,32 @@
       $('#fat').value = 30;
       choose(page);
       calculate();
+      applyPreference();
     });
   };
+  function applyPreference() {
+    if (!account || imperial === (account.units === 'imperial')) return;
+    form.elements.namedItem('unit').value = account.units;
+    switchUnits();
+  }
+
+  if (serverEnabled) {
+    auth = connectAccount((user, reset) => {
+      account = user;
+      storageNotice();
+      if (!reset) {
+        applyPreference();
+        return;
+      }
+      historyRequest++;
+      if ($('#historyDialog').open) $('#historyDialog').close();
+      $('#entries').replaceChildren();
+      $('#target').value = '';
+      $('#info').textContent = '';
+      savedId = null;
+      form.reset();
+    });
+  }
   setUnits(false);
   choose(page);
   calculate();

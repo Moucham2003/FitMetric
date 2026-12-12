@@ -13,12 +13,14 @@ npm run local
 
 Open **http://127.0.0.1:3000**. The first local start downloads MongoDB for your platform. Leave the terminal running and press Ctrl+C to stop. The local development database persists in `~/.fitmetric/db` under your home directory. Run only one instance against this directory.
 
-Select **Reading history → MongoDB on this server** under Measurements. Calculate and save a reading, refresh, and open History. The selector switches between two separate histories. No existing browser data is imported. Live Server, localhost and 127.0.0.1 can have different browser storage even on the same machine.
+For an account, choose **Sign in → Create an account**. Enter a display name, email and a password of 12–128 characters. Use a unique password. Open **Profile** to update your name or preferred units, or to sign out. Each account has its own history and weight goal. Signing in and out resets the measurement form. Your previous guest records remain accessible when signed out.
+
+For guest use, select **Reading history → MongoDB on this server** under Measurements. Calculate and save a reading, refresh, and open History. The selector switches between two separate histories. No existing browser data is imported. Live Server, localhost and 127.0.0.1 can have different browser storage even on the same machine.
 
 ### Other ways to run
 
 - **Existing MongoDB** — Copy `.env.example` to `.env`, set MONGODB_URI and run `npm start`. Keep credentials out of git. The local development command ignores this URI and uses its own database.
-- **Browser only** — Open index.html directly or use VS Code Live Server. Server storage is hidden in this mode.
+- **Browser only** — Open index.html directly or use VS Code Live Server. Account and server storage controls are hidden in this mode.
 
 ## Explore the dashboard
 
@@ -31,13 +33,30 @@ Select **Reading history → MongoDB on this server** under Measurements. Calcul
 
 ## Privacy
 
-Browser history stores weight, BMI and time. MongoDB mode sends height and weight only when you save. The server adds the timestamp and calculates BMI from the stored measurements. Goals and theme remain in browser storage. Reset leaves saved records intact.
+Browser history stores weight, BMI and time. MongoDB mode sends height and weight only when you save. The server adds the timestamp and calculates BMI from the stored measurements. Guest goals and the theme remain in browser storage. Account goals are saved in MongoDB. Reset leaves saved records intact.
 
-The server binds to loopback for personal development. Each browser origin creates a random 256-bit bearer key in local storage. MongoDB stores its SHA-256 hash with each reading. Anyone with the key can read, change or delete that history. Anyone with direct database access can see the stored measurements. There are no user accounts, cross-device sync or key recovery yet. Delete server records from History before clearing site data if you want them removed. Clearing site data alone loses access and leaves server records in place. Keep this development setup private.
+The server binds to loopback for personal development. For guest MongoDB history, each browser origin creates a random 256-bit bearer key in local storage. MongoDB stores its SHA-256 hash with each reading. Anyone with the key can read, change or delete that history. Anyone with direct database access can see the stored measurements. Guest keys cannot be recovered. Delete guest server records from History before clearing site data if you want them removed. Clearing site data alone loses access and leaves server records in place. Keep this development setup private.
 
 ## API
 
-Requests require an Authorization header with a Bearer token of 64 lowercase hex characters. Write bodies must be JSON with numeric cm (90–250) and kg (20–350). The server rejects extra fields. All routes use the requesting key's scope.
+### Accounts
+
+Passwords are salted and hashed with scrypt. Sign-in creates a seven-day server session with an HttpOnly, SameSite=Strict cookie. Signing out revokes the current session. The server limits failed authentication attempts. Email is a login identifier only. This local build has no email verification or password recovery.
+
+The dashboard sends the header `X-FitMetric: dashboard` on same-origin account requests. Profile writes, logout and account readings also require the current user ID in `X-FitMetric-Account` to detect stale tabs. The session determines who owns the data.
+
+| Route | Purpose |
+| --- | --- |
+| POST /api/account/register | Create an account and sign in |
+| POST /api/account/login | Start a session |
+| GET /api/account | Restore the profile or return null |
+| PATCH /api/account | Update display name, units or goal |
+| POST /api/account/logout | Revoke the current session |
+| /api/account/readings | Same reading operations as below, scoped to the signed-in user |
+
+### Guest readings
+
+Guest reading requests require an Authorization header with a Bearer token of 64 lowercase hex characters. Write bodies must be JSON with numeric cm (90–250) and kg (20–350). The server rejects extra fields. All routes use the requesting key's scope.
 
 | Method and route | Response |
 | --- | --- |
@@ -59,7 +78,7 @@ These estimates are for general information. They cannot diagnose a condition or
 
 ## Regression checks
 
-Run `npm test` after `npm ci`. The integration suite starts a temporary MongoDB instance, independent of your saved history. The first test run may need an internet connection to download MongoDB. Supertest checks request validation, CRUD and isolation. jsdom exercises the calculator against the running API.
+Run `npm test` after `npm ci`. The integration suite starts a temporary MongoDB instance, independent of your saved history. The first test run may need an internet connection to download MongoDB. Supertest checks request validation, CRUD, account isolation, session expiry and logout. jsdom exercises the calculator against the running API.
 
 
 Run `node tests/dashboard.cjs` in the project root. The dependency-free tests simulate form controls and local storage. They cover unit conversion, BMI boundaries, profile requirements, both energy equations, macro adjustments, body composition, gain and loss goals, history and theme selection. Browser rendering and print layout need separate visual testing.

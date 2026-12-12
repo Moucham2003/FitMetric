@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const app = require('./app');
+const { Account, Session } = require("./models/account");
 
 let localDB;
 async function disconnect() {
@@ -21,6 +22,7 @@ async function start() {
     uri = localDB.getUri('fitmetric');
   }
   await mongoose.connect(uri, { serverSelectionTimeoutMS: 5000 });
+  await Promise.all([Account.init(), Session.init()]);
   const server = app.listen(port, '127.0.0.1', () => {
     console.log('FitMetric running at http://127.0.0.1:' + port);
   });

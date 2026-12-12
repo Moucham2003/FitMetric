@@ -1,9 +1,9 @@
 const express = require('express');
-const { scope, validate } = require('../middleware/api');
+const { validate } = require('../middleware/api');
 const readings = require('../controllers/readings');
 
 const router = express.Router();
-router.use(scope, express.json({ limit: '2kb' }));
+router.use(express.json({ limit: '2kb' }));
 router.param('id', (req, res, next, id) => {
   if (!/^[a-f0-9]{24}$/.test(id)) return res.status(400).json({ error: 'Invalid reading ID.' });
   next();
