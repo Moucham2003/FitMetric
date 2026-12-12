@@ -10,7 +10,7 @@ This guide covers the Express app with sign-in, saved readings and goals. A stat
 
 ## 2. Create the web service
 
-1. Open the [Render dashboard](https://dashboard.render.com/), select New → Blueprint and connect the GitHub repository. Select branch `feature/fitmetric-dashboard` and the root `render.yaml`. If you merge to main, update the branch in the YAML as well.
+1. Open the [Render dashboard](https://dashboard.render.com/), select New → Blueprint and connect the GitHub repository. Select branch `main` and the root `render.yaml`.
 2. Enter the Atlas connection string in the secret field for MONGODB_URI. Review the plan and confirm the service. The Blueprint uses Node 24, installs production dependencies, and launches npm start. Automatic deploys are off.
 3. In the service's Connect menu, copy the outbound IP ranges. In Atlas Network Access, allow those ranges. Avoid allowing all addresses. If the first deployment ran before Atlas allowed the service, retry it after the change takes effect.
 4. Open the Render service URL with /healthz appended. Expect HTTP 200 and a ready value of true. If startup fails, check database permissions, IP ranges, database name and password encoding. Do not post the connection string in logs.

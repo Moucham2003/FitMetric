@@ -3,7 +3,7 @@ services:
     name: fitmetric
     runtime: node
     plan: free
-    branch: feature/fitmetric-dashboard
+    branch: main
     buildCommand: npm ci --omit=dev
     startCommand: npm start
     healthCheckPath: /healthz
