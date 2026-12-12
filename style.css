@@ -94,3 +94,55 @@ dialog::backdrop{background:#122e2766}
 section,form,.pair label{min-width:0}
 #stats strong{overflow-wrap:anywhere}
 @media(max-width:360px){#stats{grid-template-columns:1fr}.brand{font-size:18px}nav button{padding:9px}}
+
+/* Calculator navigation and shared controls */
+#pages{display:flex;gap:26px;width:min(1080px,92%);margin:auto}
+#pages button{border:none;border-radius:0;border-bottom:3px solid transparent;padding:12px 0;color:var(--muted)}
+#pages button[aria-pressed=true]{border-color:var(--green);color:var(--green)}
+#theme{padding:11px}
+#activityRow,.panel label{display:block;margin:16px 0}
+.panel{background:white;border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:14px}
+#proteinPct,#fatPct{float:right}
+.panel input[type=range],progress{width:100%;margin:10px 0;accent-color:var(--green)}
+progress{accent-color:var(--lime);margin-top:24px}
+.split{display:flex;height:12px;border-radius:12px;overflow:hidden;margin-top:24px}
+.split i{background:var(--lime)}
+.split i+i{background:#89ceef}
+.split i:last-child{background:#ffb47d}
+#goalMsg{margin:12px 0}
+#filters{margin-bottom:12px}
+#entries circle:hover{r:5}
+@media(prefers-reduced-motion:no-preference){
+ .enter{animation:appear .24s ease-out}
+ @keyframes appear{from{opacity:.6;transform:translateY(5px)}to{opacity:1;transform:none}}
+ button{transition:background .16s,color .16s}
+}
+@media(max-width:850px){
+ #pages{max-width:620px;gap:4px;justify-content:space-between;flex-wrap:wrap}
+ #pages button{font-size:13px;padding:9px 3px}
+}
+@media(max-width:540px){
+ #pages{justify-content:flex-start;gap:0 16px}
+ #pages button{font-size:14px}
+ #history svg{display:none}
+ nav{gap:5px}
+ nav button,#print,#theme{padding:9px}
+ .brand svg{width:29px}
+ .brand{font-size:18px;gap:4px}
+ #more summary{flex-wrap:wrap;gap:4px}
+}
+@media screen{
+ .dark{color-scheme:dark;--ink:#edf7f2;--muted:#b2c6bd;--line:#36514a;--green:#b9ef93}
+ .dark body{background:#0c1916}
+ .dark :is(header,form,button,#stats>div,#guide,dialog,.panel,select,input){background:#152822}
+ .dark :is(.units,.field,.field input,#age,select){background:#0d1e19}
+ .dark .units input:checked+span,.dark button:hover,.dark summary:hover{background:#29493f}
+ .dark .primary{background:var(--lime);color:#113b30}
+ .dark #error{color:#ffaa9d}
+ .dark #theme{color:var(--lime)}
+}
+@media print{
+ #pages,#goalPanel,.panel input{display:none}
+ #mix label{margin:3px 0}
+ .split{print-color-adjust:exact}
+}

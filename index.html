@@ -3,19 +3,28 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>FitMetric · BMI dashboard</title>
+  <title>FitMetric · Health calculators</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="script.js"></script>
 </head>
 <body>
 <header><nav>
   <strong class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#165949" stroke="none"/><path stroke="#cefa86" d="M5 19h7l4-10 5 18 4-11 2 3h4"/></svg>FitMetric</strong>
+  <button id="theme" title="Toggle dark mode" aria-label="Dark mode" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z"/></svg></button>
   <button id="history"><svg viewBox="0 0 24 24"><path d="M3 5v5h5M3 10a9 9 0 1 1 2 8M12 7v5l3 2"/></svg>History</button>
   <button id="print" aria-label="Print report" title="Print or save as PDF"><svg viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6z"/></svg></button>
-</nav></header>
+</nav>
+  <div id="pages" role="group" aria-label="Calculators">
+    <button id="dashboard" aria-pressed="true">Dashboard</button>
+    <button id="calories">Calories</button>
+    <button id="nutrition">Nutrition</button>
+    <button id="body">Body composition</button>
+    <button id="goals">Goals</button>
+  </div>
+</header>
 <main>
-  <h1>BMI dashboard</h1>
-  <p>Check your body mass index and track changes over time.</p>
+  <h1 id="heading">BMI dashboard</h1>
+  <p id="intro">Check your body mass index and track changes over time.</p>
   <div class="layout">
     <form id="measure">
       <div class="row"><h2>Measurements</h2><button type="reset">Reset</button></div>
@@ -30,7 +39,7 @@
         <label>Weight<span class="field"><input type="number" step="any" id="wt" value="68" required><span id="mass">kg</span></span></label>
       </div>
       <details id="more">
-        <summary>Additional details <small>Optional</small></summary>
+        <summary>Additional details <small id="optional">Optional</small></summary>
         <div class="pair">
           <label>Age<input type="number" id="age" min="20" max="120" step="1" placeholder="20+"></label>
           <label>Sex<select id="sex"><option value="">Unset</option><option value="m">Male</option><option value="f">Female</option></select></label>
@@ -38,13 +47,35 @@
         <label>Waist<span class="field"><input type="number" step="any" id="waist"><span id="length">cm</span></span></label>
         <label class="check"><input id="asian" type="checkbox"> Use Asian BMI cut-offs</label>
       </details>
-      <button class="primary">Calculate BMI <span>→</span></button>
+      <label id="activityRow" hidden>Daily activity
+        <select id="activity">
+          <option value="1.4">Mostly seated · 1.4×</option>
+          <option value="1.6">Lightly active · 1.6×</option>
+          <option value="1.8">Active · 1.8×</option>
+          <option value="2">Very active · 2×</option>
+        </select>
+      </label>
+      <button class="primary"><b id="action">Calculate BMI</b> <span>→</span></button>
       <p id="error" role="alert"></p>
       <small>For adults aged 20 and older. Readings are saved on this device only when you choose to save.</small>
     </form>
     <section>
       <article id="result" tabindex="-1" aria-live="polite"></article>
       <div class="row actions"><small id="status" role="status"></small><button id="save">＋ Save reading</button></div>
+      <div id="mix" class="panel" hidden>
+        <h2>Energy split</h2>
+        <label>Protein <span id="proteinPct"></span><input id="protein" type="range" min="10" max="35" value="20"></label>
+        <label>Fat <span id="fatPct"></span><input id="fat" type="range" min="20" max="35" value="30"></label>
+        <p id="carbs"></p>
+        <small>Carbohydrates take the remaining share. The sliders keep it between 45% and 65%. This example uses estimated maintenance energy.</small>
+      </div>
+      <div id="goalPanel" class="panel" hidden>
+        <h2>Weight goal</h2>
+        <label>Target weight<span class="field"><input id="target" required type="number" step="any"><span id="goalUnit">kg</span></span></label>
+        <div class="row"><button id="setGoal">Set goal</button><button id="clearGoal">Clear goal</button></div>
+        <p id="goalMsg" role="status"></p>
+        <small>Setting a goal saves your starting and target weights in this browser. Update your measurements to see progress.</small>
+      </div>
       <div id="stats"></div>
       <details id="guide"><summary>Understanding your result</summary><div id="info"></div></details>
     </section>
@@ -53,6 +84,10 @@
 </main>
 <dialog aria-labelledby="title">
   <div class="row"><h2 id="title">Reading history</h2><button id="close" aria-label="Close">×</button></div>
+  <div id="filters" class="pair" hidden>
+    <label>Trend<select id="series"><option value="kg">Weight</option><option value="bmi">BMI</option></select></label>
+    <label>Readings<select id="limit"><option>7</option><option selected>30</option><option>90</option></select></label>
+  </div>
   <div id="entries"></div>
 </dialog>
 </body>

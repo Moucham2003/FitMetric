@@ -58,7 +58,7 @@
     put('#cm', cm);
     put('#wt', imperial ? kg * lb : kg);
     put('#waist', imperial ? waist / 2.54 : waist);
-    if (reading) render();
+    render();
   }
 
   function calculate() {
@@ -92,7 +92,166 @@
   const waves = Array.from({length:32}, (_,i) =>
     `<path d="M${190+i*8} -10 C${440+i*5} 40 ${240+i*5} ${205+i*4} 670 ${80+i*6}"/>`).join('');
 
+  const pages = {
+    dashboard: ['BMI dashboard', 'Check your body mass index and track changes over time.', 'Calculate BMI'],
+    calories: ['Daily calories', 'Explore how daily activity affects estimated maintenance energy.', 'Calculate calories'],
+    nutrition: ['Nutrition', 'Adjust the balance of protein, carbohydrates and fat.', 'Calculate macros'],
+    body: ['Body composition', 'Estimate fat mass and lean mass from your measurements.', 'Estimate composition'],
+    goals: ['Weight goals', 'Compare your current weight with a goal you choose.', 'Update progress']
+  };
+  let page = 'dashboard';
+  const goalKey = 'fitmetric.goal.v1';
+  const energyPage = () => page === 'calories' || page === 'nutrition';
+  const needsProfile = () => energyPage() || page === 'body';
+  const number = n => Math.round(n).toLocaleString('en-US');
+
+  function choose(next) {
+    page = next;
+    const [title, intro, action] = pages[page];
+    $('#heading').textContent = title;
+    $('#intro').textContent = intro;
+    $('#action').textContent = action;
+    for (const id of Object.keys(pages)) {
+      $('#'+id).setAttribute('aria-pressed', String(id === page));
+    }
+    $('#activityRow').hidden = !energyPage();
+    $('#optional').textContent = needsProfile() ? 'Age and sex required' : 'Optional';
+    $('#age').required = $('#sex').required = needsProfile();
+    if (needsProfile()) $('#more').open = true;
+    $('#result').classList.remove('enter');
+    void $('#result').offsetWidth;
+    $('#result').classList.add('enter');
+    render();
+  }
+
+  function empty(message) {
+    $('#result').textContent = message;
+    $('#stats').replaceChildren();
+    $('#mix').hidden = $('#goalPanel').hidden = $('#guide').hidden = true;
+    $('#save').disabled = $('#print').disabled = true;
+    $('#status').textContent = 'Awaiting measurements';
+  }
+
+  function report(label, value, unit, cards, note, extra = '') {
+    $('#result').innerHTML = `<svg class="waves" viewBox="0 0 640 230" preserveAspectRatio="none" aria-hidden="true">${waves}</svg>
+      <small>${label}</small><div class="row"><div class="score">${value}</div><span class="badge">${unit}</span></div>${extra}`;
+    $('#stats').innerHTML = cards.map(([name, score, hint]) =>
+      `<div><small>${name}</small><strong>${score}</strong><small>${hint}</small></div>`).join('');
+    $('#info').textContent = note;
+  }
+
+  function energy({kg, cm, age, sex}) {
+    const rest = 10*kg + 6.25*cm - 5*age + (sex === 'm' ? 5 : -161);
+    const factor = Number($('#activity').value);
+    const total = Math.round(rest * factor);
+    if (rest <= 0 || age > 78) return empty('Energy estimates are unavailable for these measurements. Supported ages are 20–78.');
+    const note = 'Mifflin–St Jeor estimates resting energy. Multiplying by an approximate activity factor gives estimated daily energy expenditure. Actual needs vary. These figures are for general adult use and exclude pregnancy and breastfeeding.';
+    if (page === 'calories') {
+      return report('Estimated daily expenditure (TDEE)', number(total), 'kcal / day', [
+        ['Resting energy (BMR estimate)', number(rest)+' kcal', 'Mifflin–St Jeor at rest'],
+        ['Activity factor', factor+'×', 'Applied to resting energy']
+      ], note);
+    }
+    $('#mix').hidden = false;
+    const protein = Number($('#protein').value);
+    const fat = Number($('#fat').value);
+    const carbs = 100 - protein - fat;
+    $('#proteinPct').textContent = protein+'%';
+    $('#fatPct').textContent = fat+'%';
+    $('#carbs').textContent = 'Carbohydrates · '+carbs+'%';
+    const macro = (name, share, kcal) => [name, number(total * share / (100*kcal))+' g', share+'% · '+number(total*share/100)+' kcal'];
+    report('Estimated maintenance energy', number(total), 'kcal / day', [
+      macro('Protein',protein,4), macro('Carbohydrates',carbs,4), macro('Fat',fat,9),
+      ['Activity factor', factor+'×', 'Shared with Calories']
+    ], note+' Protein and carbohydrate use 4 kcal per gram and fat uses 9. Rounded values may differ slightly.',
+    `<div class="split"><i style="width:${protein}%"></i><i style="width:${carbs}%"></i><i style="width:${fat}%"></i></div>`);
+  }
+
+  function composition({kg, bmi, age, sex}) {
+    const percent = 1.2*bmi + 0.23*age - (sex === 'm' ? 10.8 : 0) - 5.4;
+    if (percent <= 0 || percent >= 100 || bmi < 13.9 || bmi > 40.9 || age > 83)
+      return empty('These measurements fall outside the supported range for this body fat estimate.');
+    const fat = kg * percent / 100;
+    report('Estimated body fat', percent.toFixed(1)+'%', 'Estimate', [
+      ['Fat mass', weight(fat), 'Estimated from body fat percentage'],
+      ['Lean mass', weight(kg-fat), 'Includes muscle, bone, organs and water']
+    ], 'The Deurenberg adult equation uses BMI, age and sex. Individual results can differ substantially from measured body composition.');
+  }
+
+  function goal() {
+    $('#goalPanel').hidden = false;
+    $('#goalUnit').textContent = imperial ? 'lb' : 'kg';
+    $('#goalMsg').textContent = '';
+    let stored;
+    try { stored = JSON.parse(localStorage.getItem(goalKey)); }
+    catch { $('#goalMsg').textContent = 'Goal storage unavailable.'; }
+    const { start, target } = stored || {};
+    const active = [start,target].every(n => Number.isFinite(n) && n >= 20 && n <= 350) && start !== target;
+    $('#clearGoal').hidden = !active;
+    $('#setGoal').textContent = active ? 'Restart from current weight' : 'Set goal';
+    $('#target').value = active ? rounded(target*(imperial ? lb : 1)) : '';
+    const kg = reading.kg;
+    if (!active) return report('Current weight',weight(kg),'Starting point',[],
+      'Choose a goal to compare weight changes. FitMetric does not prescribe a target.');
+    const progress = Math.min(100,Math.max(0,100*(kg-start)/(target-start)));
+    report('Progress towards your goal', Math.floor(progress)+'%', progress === 100 ? 'Reached' : 'In progress', [
+      ['Starting weight',weight(start),'When you set this goal'],
+      ['Current weight',weight(kg),'From your measurements'],
+      ['Target weight',weight(target),'Your selected goal'],
+      ['Remaining',weight(progress === 100 ? 0 : Math.abs(target-kg)),'To reach the target']
+    ], 'Progress measures change from your starting weight towards your target. Setting another goal replaces the starting point.',
+    `<progress max="100" value="${progress}" aria-label="Goal progress"></progress>`);
+  }
+
+  $('#setGoal').onclick = () => {
+    if (!reading || sample) return;
+    const target = value('#target') / (imperial ? lb : 1);
+    if (!(target >= 20 && target <= 350) || Math.abs(target-reading.kg) < 0.001) {
+      $('#goalMsg').textContent = 'Enter a different weight between '+weight(20)+' and '+weight(350)+'.';
+      return;
+    }
+    try {
+      localStorage.setItem(goalKey, JSON.stringify({start:reading.kg,target}));
+      goal();
+      $('#goalMsg').textContent = 'Goal saved in this browser.';
+    } catch { $('#goalMsg').textContent = 'Unable to save this goal.'; }
+  };
+  $('#clearGoal').onclick = () => {
+    try { localStorage.removeItem(goalKey); goal(); }
+    catch { $('#goalMsg').textContent = 'Unable to clear this goal.'; }
+  };
+  for (const id of Object.keys(pages)) $('#'+id).onclick = () => choose(id);
+  for (const id of ['protein','fat']) {
+    $('#'+id).oninput = () => {
+      const other = Number($(id === 'protein' ? '#fat' : '#protein').value);
+      const slider = $('#'+id);
+      slider.value = Math.max(35-other,Math.min(55-other,Number(slider.value)));
+      render();
+    };
+  }
+  function theme(dark) {
+    document.documentElement.classList.toggle('dark',dark);
+    $('#theme').setAttribute('aria-pressed',String(dark));
+    $('#theme').title = dark ? 'Switch to light mode' : 'Switch to dark mode';
+  }
+  $('#theme').onclick = () => {
+    const dark = !document.documentElement.classList.contains('dark');
+    theme(dark);
+    try { localStorage.setItem('fitmetric.theme', dark ? 'dark' : 'light'); } catch {}
+  };
+  try { theme(localStorage.getItem('fitmetric.theme') === 'dark'); } catch { theme(false); }
+
   function render() {
+    if (!reading || (sample && page !== 'dashboard')) return empty('Enter your measurements and select '+pages[page][2]+'.');
+    if (needsProfile() && (!reading.age || !reading.sex)) return empty('Enter age and sex under Additional details to use this calculator.');
+    $('#guide').hidden = false;
+    $('#goalPanel').hidden = $('#mix').hidden = true;
+    $('#status').textContent = sample ? 'Sample · Enter your measurements' : saved ? 'Saved on this device' : 'Current reading';
+    $('#save').disabled = sample || saved;
+    $('#print').disabled = sample;
+    if (energyPage()) return energy(reading);
+    if (page === 'goals') return goal();
+    if (page === 'body') return composition(reading);
     const { cm, kg, waist, age, sex, asian, bmi } = reading;
     const cats = asian ? ASIA : WHO;
     const category = cats.find(c => bmi < c.max);
@@ -106,7 +265,7 @@
       ['Distance to range', weight(difference), normal ? 'Within range' : (bmi < 18.5 ? 'Below' : 'Above') + ' the reference range']
     ];
     if (waist) cards.push(['Waist-to-height ratio', (waist / cm).toFixed(2), 'Waist divided by height']);
-    if (age && sex) {
+    if (age && sex && age <= 83 && bmi >= 13.9 && bmi <= 40.9) {
       const fat = 1.2*bmi + 0.23*age - (sex === 'm' ? 10.8 : 0) - 5.4;
       cards.push(['Estimated body fat', fat > 0 && fat < 100 ? fat.toFixed(1)+'%' : 'Unavailable', 'Rough estimate from BMI, age and sex']);
     }
@@ -126,9 +285,6 @@
       <p>${kg.toFixed(2)} kg ÷ (${h.toFixed(3)} m)² gives a BMI of ${display}. Categories use the unrounded value.</p>
       <ul>${cats.map((c,i) => `<li>${c.name} · ${i ? cats[i-1].max : ''}${isFinite(c.max) ? ' to below '+c.max : ' and above'}</li>`).join('')}</ul>
       <p>These ranges describe groups of adults. A clinician can assess individual risk using other factors such as blood pressure and medical history. Discuss unexpected changes in weight with a healthcare professional.</p>`;
-    $('#status').textContent = sample ? 'Sample · Enter your measurements' : saved ? 'Saved on this device' : 'Current reading';
-    $('#save').disabled = sample || saved;
-    $('#print').disabled = sample;
   }
 
   function history() {
@@ -154,14 +310,17 @@
       const items = history();
       entries.innerHTML = '<p>Saved in this browser only.</p>';
       if (!items.length) entries.textContent = 'No saved readings yet. Calculate your BMI and choose Save reading.';
+      $('#filters').hidden = items.length < 2;
       if (items.length > 1) {
-        const values = items.slice(0,30).reverse().map(r => r.kg);
+        const bmiMode = $('#series').value === 'bmi';
+        const display = bmiMode ? n => n.toFixed(2) : weight;
+        const values = items.slice(0, Number($('#limit').value) || 30).reverse().map(r => bmiMode ? r.bmi : r.kg);
         const min = Math.min(...values), max = Math.max(...values);
         const points = values.map((v,i) => [5+390*i/(values.length-1), max === min ? 50 : 90-80*(v-min)/(max-min)]);
-        entries.innerHTML += `<h3>Weight · last ${values.length} readings</h3>
-          <small>${weight(min)} – ${weight(max)} · oldest to newest</small>
-          <svg viewBox="0 0 400 100" aria-label="Weight trend"><polyline points="${points.join(' ')}"/>
-          ${points.map(([x,y]) => `<circle cx="${x}" cy="${y}" r="3" fill="white"/>`).join('')}</svg>`;
+        entries.innerHTML += `<h3>${bmiMode ? 'BMI' : 'Weight'} · last ${values.length} readings</h3>
+          <small>${display(min)} – ${display(max)} · oldest to newest</small>
+          <svg viewBox="0 0 400 100" aria-label="Reading trend"><polyline points="${points.join(' ')}"/>
+          ${points.map(([x,y],i) => `<circle cx="${x}" cy="${y}" r="3" fill="white"><title>${display(values[i])}</title></circle>`).join('')}</svg>`;
       }
       items.forEach(({kg,bmi,time},index) => {
         const row = document.createElement('div');
@@ -187,18 +346,17 @@
     } catch { entries.textContent = 'History is unavailable in this browser.'; }
   }
 
+  $('#series').onchange = $('#limit').onchange = showHistory;
   $('#history').onclick = () => { showHistory(); $('dialog').showModal(); };
   $('#close').onclick = () => $('dialog').close();
   $('#print').onclick = () => window.print();
   form.oninput = e => {
     if (e.target.name === 'unit') return switchUnits();
+    if (e.target.id === 'activity') return render();
     original = reading = null;
     sample = saved = false;
     fail('');
-    $('#result').textContent = 'Select Calculate BMI to update your result.';
-    $('#stats').replaceChildren();
-    $('#guide').hidden = $('#save').disabled = $('#print').disabled = true;
-    $('#status').textContent = 'Unsaved changes';
+    empty('Select '+pages[page][2]+' to update your result.');
   };
   form.addEventListener('invalid', e => {
     if ($('#more').contains(e.target)) $('#more').open = true;
@@ -209,7 +367,6 @@
     fail('');
     calculate();
     if (reading) {
-      $('#guide').hidden = false;
       if (matchMedia('(max-width:850px)').matches) $('#result').focus();
     }
   };
@@ -220,8 +377,14 @@
     setUnits(false);
     $('#more').open = $('#guide').open = $('#guide').hidden = false;
     fail('');
-    queueMicrotask(calculate);
+    queueMicrotask(() => {
+      $('#protein').value = 20;
+      $('#fat').value = 30;
+      choose(page);
+      calculate();
+    });
   };
   setUnits(false);
+  choose(page);
   calculate();
 })();
