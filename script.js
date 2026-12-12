@@ -1,8 +1,15 @@
 (() => {
   const $ = s => document.querySelector(s);
-  const form = $('#bmi-form'), out = $('#results'), errBox = $('#error');
 
-  // ---------- Category definitions ----------
+  const form = $('#measure');
+  const key = 'fitmetric.readings.v1';
+  const lb = 2.20462262185;
+  let imperial = false;
+  let reading;
+  let sample = true;
+  let saved = false;
+  let original = null;
+
   const WHO = [
     { k: 'under',  max: 18.5, name: 'Underweight',      color: '#4a7fb5' },
     { k: 'normal', max: 25,   name: 'Healthy weight',   color: '#2e9e6b' },
@@ -19,172 +26,202 @@
     { k: 'ob2',    max: Infinity, name: 'Obese, class II', color: '#cc4a3a' }
   ];
 
-  const INFO = {
-    under: {
-      body: 'Lean build. Your weight is below the range linked to the best health outcomes, so the aim is to add nourishment and muscle, not to lose anything.',
-      level: 'Moderate', pips: 2,
-      risks: ['Nutrient deficiencies and anaemia', 'Weaker immunity and slower recovery from illness', 'Lower bone density and higher fracture risk', 'Fatigue, hormonal changes and fertility problems'],
-      tips: ['Eat 3 meals plus 2 or 3 nutrient-dense snacks: nuts, eggs, dairy, legumes, banana with peanut butter.', 'Add calories with healthy foods such as olive oil, whole grains, avocado and full-fat yoghurt.', 'Do strength training 2 or 3 times a week so the extra weight is muscle.', 'See a doctor to rule out thyroid, digestive or other causes of unexplained low weight.']
-    },
-    normal: {
-      body: 'Balanced build. Your weight sits in the range associated with the lowest risk of weight-related disease.',
-      level: 'Low', pips: 1,
-      risks: ['Lowest overall risk of weight-related conditions', 'Risk can still rise with inactivity, smoking, poor diet or belly fat, so waist size is worth tracking'],
-      tips: ['Fill half your plate with vegetables and fruit, a quarter with protein, a quarter with whole grains.', 'Aim for 150 minutes of moderate activity a week plus 2 strength sessions.', 'Sleep 7 to 9 hours and keep stress in check; both affect weight and appetite.', 'Re-check your weight and waist every few months to catch drift early.']
-    },
-    over: {
-      body: 'Carrying some extra weight. This is the easiest stage to reverse, and small steady changes work well.',
-      level: 'Increased', pips: 3,
-      risks: ['Higher blood pressure and cholesterol', 'Raised risk of type 2 diabetes', 'Extra strain on knees, hips and back', 'Fatty liver and sleep apnoea'],
-      tips: ['Aim for gradual loss of about 0.25 to 0.5 kg a week with a modest daily calorie deficit.', 'Cut sugary drinks and ultra-processed snacks first; this gives the biggest return.', 'Walk 30 minutes or more on most days and add 2 strength sessions weekly.', 'Include protein and fibre at every meal to stay full for longer.']
-    },
-    ob1: {
-      body: 'Significant excess weight. Health risk is now clearly raised, but losing even 5 to 10% of body weight brings measurable benefits.',
-      level: 'High', pips: 4,
-      risks: ['Type 2 diabetes and insulin resistance', 'High blood pressure and heart disease', 'Fatty liver, gallstones and sleep apnoea', 'Osteoarthritis and reduced mobility'],
-      tips: ['Set a first goal of 5 to 10% weight loss; it improves blood pressure, blood sugar and cholesterol.', 'Book a check-up: blood pressure, fasting glucose or HbA1c, lipid profile and liver tests.', 'Build activity slowly with joint-friendly options: walking, swimming, cycling.', 'Consider a dietitian-guided plan and track food for a few weeks to spot easy changes.']
-    },
-    ob2: {
-      body: 'Substantial excess weight. Risk of serious conditions is very high, and medical guidance will make changes safer and more effective.',
-      level: 'Very high', pips: 5,
-      risks: ['Much higher risk of heart disease and stroke', 'Type 2 diabetes, often hard to control', 'Severe sleep apnoea and breathing difficulty', 'Joint damage, fatty liver and some cancers'],
-      tips: ['See a doctor soon for a full metabolic check and a supervised weight plan.', 'Start with low-impact movement for 10 to 15 minutes a few times a day and build up.', 'Work with a dietitian on a sustainable calorie target rather than crash dieting.', 'Ask your doctor about medical or surgical options if lifestyle change alone is not enough.']
-    },
-    ob3: {
-      body: 'Severe excess weight. Risk is extremely high, and professional medical care is the right next step.',
-      level: 'Extremely high', pips: 5,
-      risks: ['Very high risk of heart failure, stroke and diabetes complications', 'Serious breathing and sleep problems', 'Major strain on joints and reduced mobility', 'Reduced life expectancy if untreated'],
-      tips: ['Make an appointment with a doctor now; do not wait for the next routine check.', 'Ask about a specialist weight-management programme, medication and bariatric options.', 'Begin with gentle daily movement such as short walks or chair exercises.', 'Get support from a dietitian, family or a group; steady help matters more than willpower.']
+
+  const value = id => $(id).valueAsNumber;
+  const rounded = x => Number(x.toFixed(3));
+  const weight = kg => (imperial ? kg * lb : kg).toFixed(1) + (imperial ? ' lb' : ' kg');
+
+  function measurements() {
+    return {
+      cm: imperial ? (value('#ft') * 12 + (value('#inch') || 0)) * 2.54 : value('#cm'),
+      kg: value('#wt') / (imperial ? lb : 1),
+      waist: value('#waist') * (imperial ? 2.54 : 1)
+    };
+  }
+
+  function setUnits(useImperial) {
+    imperial = useImperial;
+    $('#metric').hidden = $('#cm').disabled = imperial;
+    $('#feet').hidden = $('#inches').hidden = $('#ft').disabled = $('#inch').disabled = !imperial;
+    $('#mass').textContent = imperial ? 'lb' : 'kg';
+    $('#length').textContent = imperial ? 'in' : 'cm';
+  }
+
+  function switchUnits() {
+    original ??= measurements();
+    const { cm, kg, waist } = original;
+    setUnits(form.unit.value === 'imperial');
+    const inches = rounded(cm / 2.54);
+    const put = (id, n) => $(id).value = Number.isFinite(n) ? rounded(n) : '';
+    put('#ft', Math.floor(inches / 12));
+    put('#inch', inches % 12);
+    put('#cm', cm);
+    put('#wt', imperial ? kg * lb : kg);
+    put('#waist', imperial ? waist / 2.54 : waist);
+    if (reading) render();
+  }
+
+  function calculate() {
+    const { cm, kg, waist } = original || measurements();
+    const age = value('#age');
+    const sex = $('#sex').value;
+    const asian = $('#asian').checked;
+    if (!(cm >= 90 && cm <= 250)) return fail('Enter a height from 90 to 250 cm (about 3 to 8 ft).');
+    if (!(kg >= 20 && kg <= 350)) return fail('Enter a weight from 20 to 350 kg (about 44 to 772 lb).');
+    if (!Number.isNaN(waist) && (waist <= 0 || waist > 350)) return fail('Check the waist measurement.');
+    reading = { cm, kg, waist, age, sex, asian, bmi: kg / (cm / 100) ** 2 };
+    render();
+  }
+
+  function fail(message) {
+    $('#error').textContent = message;
+
+  }
+
+  function gauge(bmi, categories) {
+    const stops = [12, ...categories.slice(0, -1).map(c => c.max), 44];
+    const colors = ['#89ceef','#cefa86','#ffe381','#ffb47d','#fa927d','#e67777'];
+    const bars = categories.map((c,i) =>
+      `<i title="${c.name}" style="flex:${stops[i+1]-stops[i]};background:${colors[i]}"></i>`).join('');
+    const pos = n => Math.min(100,Math.max(0,(n-12)/32*100));
+    const ticks = stops.map(n => `<span style="left:${pos(n)}%">${n}</span>`).join('');
+    return `<div class="bar">${bars}${ticks}<b style="left:${pos(bmi)}%"></b></div>`;
+  }
+
+  // Decorative contour lines stay behind the reading.
+  const waves = Array.from({length:32}, (_,i) =>
+    `<path d="M${190+i*8} -10 C${440+i*5} 40 ${240+i*5} ${205+i*4} 670 ${80+i*6}"/>`).join('');
+
+  function render() {
+    const { cm, kg, waist, age, sex, asian, bmi } = reading;
+    const cats = asian ? ASIA : WHO;
+    const category = cats.find(c => bmi < c.max);
+    const h = cm / 100;
+    const low = 18.5 * h ** 2;
+    const high = cats[1].max * h ** 2;
+    const normal = category.k === 'normal';
+    const difference = normal ? 0 : Math.abs(kg - (bmi < 18.5 ? low : high));
+    const cards = [
+      ['Healthy weight range', weight(low).split(' ')[0] + ' – ' + weight(high), 'Approximate limits · upper bound excluded'],
+      ['Distance to range', weight(difference), normal ? 'Within range' : (bmi < 18.5 ? 'Below' : 'Above') + ' the reference range']
+    ];
+    if (waist) cards.push(['Waist-to-height ratio', (waist / cm).toFixed(2), 'Waist divided by height']);
+    if (age && sex) {
+      const fat = 1.2*bmi + 0.23*age - (sex === 'm' ? 10.8 : 0) - 5.4;
+      cards.push(['Estimated body fat', fat > 0 && fat < 100 ? fat.toFixed(1)+'%' : 'Unavailable', 'Rough estimate from BMI, age and sex']);
+    }
+    if (sex && cm > 152.4) cards.push(['Devine reference', weight((sex === 'm' ? 50 : 45.5) + 2.3*(cm/2.54 - 60)), 'Formula estimate only']);
+    cards.push(['Ponderal index', (kg / h**3).toFixed(1)+' kg/m³', 'Weight divided by height cubed']);
+    cards.push(['BMI reference', asian ? 'Asian cut-offs' : 'Standard adult', 'Healthy BMI from 18.5 to below ' + cats[1].max]);
+    const display = cats.some(c => bmi < c.max && Number(bmi.toFixed(1)) >= c.max) ?
+      '&lt;' + bmi.toFixed(1) : bmi.toFixed(1);
+    $('#result').innerHTML = `
+      <svg class="waves" viewBox="0 0 640 230" preserveAspectRatio="none" aria-hidden="true">${waves}</svg>
+      <small>Body mass index</small>
+      <div class="row"><div class="score">${display}</div><span class="badge">${category.name}</span></div>
+      ${gauge(bmi,cats)}`;
+    $('#stats').innerHTML = cards.map(([name,score,note]) =>
+      `<div><small>${name}</small><strong>${score}</strong><small>${note}</small></div>`).join('');
+    $('#info').innerHTML = `
+      <p>${kg.toFixed(2)} kg ÷ (${h.toFixed(3)} m)² gives a BMI of ${display}. Categories use the unrounded value.</p>
+      <ul>${cats.map((c,i) => `<li>${c.name} · ${i ? cats[i-1].max : ''}${isFinite(c.max) ? ' to below '+c.max : ' and above'}</li>`).join('')}</ul>
+      <p>These ranges describe groups of adults. A clinician can assess individual risk using other factors such as blood pressure and medical history. Discuss unexpected changes in weight with a healthcare professional.</p>`;
+    $('#status').textContent = sample ? 'Sample · Enter your measurements' : saved ? 'Saved on this device' : 'Current reading';
+    $('#save').disabled = sample || saved;
+    $('#print').disabled = sample;
+  }
+
+  function history() {
+    const items = JSON.parse(localStorage.getItem(key) || '[]');
+    return items.filter(r => [r.time,r.bmi,r.kg].every(Number.isFinite));
+  }
+
+  $('#save').onclick = () => {
+    if (!reading || sample || saved) return;
+    try {
+      const { kg, bmi } = reading;
+      localStorage.setItem(key, JSON.stringify([{time:Date.now(),kg,bmi},...history()]));
+      saved = true;
+      render();
+    } catch {
+      $('#status').textContent = 'Unable to save in this browser.';
     }
   };
 
-  // ---------- Unit toggle ----------
-  function syncUnits() {
-    const imp = form.unit.value === 'imperial';
-    $('#h-metric').hidden = imp;
-    $('#h-imperial').hidden = !imp;
-    $('#wt-label').textContent = imp ? 'Weight (lb)' : 'Weight (kg)';
-    $('#waist-label').textContent = imp ? 'Waist (in)' : 'Waist (cm)';
-    $('#wt').placeholder = imp ? '150' : '68';
-    $('#waist').placeholder = imp ? '32' : '80';
+  function showHistory() {
+    const entries = $('#entries');
+    try {
+      const items = history();
+      entries.innerHTML = '<p>Saved in this browser only.</p>';
+      if (!items.length) entries.textContent = 'No saved readings yet. Calculate your BMI and choose Save reading.';
+      if (items.length > 1) {
+        const values = items.slice(0,30).reverse().map(r => r.kg);
+        const min = Math.min(...values), max = Math.max(...values);
+        const points = values.map((v,i) => [5+390*i/(values.length-1), max === min ? 50 : 90-80*(v-min)/(max-min)]);
+        entries.innerHTML += `<h3>Weight · last ${values.length} readings</h3>
+          <small>${weight(min)} – ${weight(max)} · oldest to newest</small>
+          <svg viewBox="0 0 400 100" aria-label="Weight trend"><polyline points="${points.join(' ')}"/>
+          ${points.map(([x,y]) => `<circle cx="${x}" cy="${y}" r="3" fill="white"/>`).join('')}</svg>`;
+      }
+      items.forEach(({kg,bmi,time},index) => {
+        const row = document.createElement('div');
+        row.className = 'row';
+        row.innerHTML = `<div>${weight(kg)} · BMI ${bmi.toFixed(2)}<br><small>${new Date(time).toLocaleString()}</small></div><button>Delete</button>`;
+        row.querySelector('button').onclick = () => {
+          if (!confirm('Delete this reading?')) return;
+          try {
+            const current = history();
+            if (current[index]?.time === time) {
+              current.splice(index,1);
+              localStorage.setItem(key,JSON.stringify(current));
+              if (reading && saved && reading.kg === kg && reading.bmi === bmi) {
+                saved = false;
+                render();
+              }
+            }
+            showHistory();
+          } catch { entries.textContent = 'Could not delete this reading.'; }
+        };
+        entries.append(row);
+      });
+    } catch { entries.textContent = 'History is unavailable in this browser.'; }
   }
-  form.querySelectorAll('input[name=unit]').forEach(r => r.addEventListener('change', syncUnits));
 
-  // ---------- Calculation ----------
-  const num = id => { const v = parseFloat($(id).value); return isNaN(v) ? null : v; };
-  const f1 = n => n.toFixed(1);
-  const kgText = (kg, imp) => imp ? `${(kg * 2.20462).toFixed(1)} lb` : `${kg.toFixed(1)} kg`;
-
-  function showError(msg) { errBox.textContent = msg; errBox.hidden = false; out.hidden = true; }
-
-  form.addEventListener('submit', e => {
+  $('#history').onclick = () => { showHistory(); $('dialog').showModal(); };
+  $('#close').onclick = () => $('dialog').close();
+  $('#print').onclick = () => window.print();
+  form.oninput = e => {
+    if (e.target.name === 'unit') return switchUnits();
+    original = reading = null;
+    sample = saved = false;
+    fail('');
+    $('#result').textContent = 'Select Calculate BMI to update your result.';
+    $('#stats').replaceChildren();
+    $('#guide').hidden = $('#save').disabled = $('#print').disabled = true;
+    $('#status').textContent = 'Unsaved changes';
+  };
+  form.addEventListener('invalid', e => {
+    if ($('#more').contains(e.target)) $('#more').open = true;
+  }, true);
+  form.onsubmit = e => {
     e.preventDefault();
-    errBox.hidden = true;
-    const imp = form.unit.value === 'imperial';
-
-    let hCm, wKg, waistCm = null;
-    if (imp) {
-      const ft = num('#ft') ?? 0, inch = num('#in') ?? 0;
-      hCm = (ft * 12 + inch) * 2.54;
-      wKg = num('#wt') !== null ? num('#wt') / 2.20462 : null;
-      if (num('#waist') !== null) waistCm = num('#waist') * 2.54;
-    } else {
-      hCm = num('#cm');
-      wKg = num('#wt');
-      waistCm = num('#waist');
+    sample = false;
+    fail('');
+    calculate();
+    if (reading) {
+      $('#guide').hidden = false;
+      if (matchMedia('(max-width:850px)').matches) $('#result').focus();
     }
-    const age = num('#age'), sex = $('#sex').value;
-
-    if (!hCm || hCm < 90 || hCm > 250) return showError('Enter a height between 90 and 250 cm (about 3 ft to 8 ft 2 in).');
-    if (!wKg || wKg < 20 || wKg > 350) return showError('Enter a weight between 20 and 350 kg (about 44 to 770 lb).');
-    if (age !== null && age < 18) return showError('BMI categories on this page are for adults aged 18 and over. For children and teens, a doctor compares BMI with age-based growth charts.');
-
-    render(hCm, wKg, waistCm, age, sex, imp, $('#asian').checked);
-  });
-
-  // ---------- Rendering ----------
-  function render(hCm, wKg, waistCm, age, sex, imp, asian) {
-    const h = hCm / 100;
-    const bmi = wKg / (h * h);
-    const cats = asian ? ASIA : WHO;
-    const cat = cats.find(c => bmi < c.max);
-    const info = INFO[cat.k];
-    const normal = cats[1];
-    const loW = 18.5 * h * h, hiW = (normal.max - 0.1) * h * h;
-
-    // distance to healthy range
-    let delta;
-    if (wKg > hiW) delta = ['To reach healthy range', `Lose ${kgText(wKg - hiW, imp)}`, `down to ${kgText(hiW, imp)}`];
-    else if (wKg < loW) delta = ['To reach healthy range', `Gain ${kgText(loW - wKg, imp)}`, `up to ${kgText(loW, imp)}`];
-    else delta = ['Distance from healthy range', 'None', 'You are within it'];
-
-    const stats = [
-      ['Healthy weight for your height', `${kgText(loW, imp)} to ${kgText(hiW, imp)}`, `BMI 18.5 to ${f1(normal.max - 0.1)}`],
-      delta
-    ];
-
-    const inches = hCm / 2.54;
-    if (sex && inches > 60) {
-      const ideal = (sex === 'm' ? 50 : 45.5) + 2.3 * (inches - 60);
-      stats.push(['Ideal weight (Devine formula)', kgText(ideal, imp), 'a rough reference only']);
-    }
-    if (age !== null && sex) {
-      const bf = 1.2 * bmi + 0.23 * age - 10.8 * (sex === 'm' ? 1 : 0) - 5.4;
-      stats.push(['Estimated body fat', `${Math.max(bf, 3).toFixed(0)}%`, 'estimated from BMI, age and sex']);
-    }
-    if (waistCm) {
-      const r = waistCm / hCm;
-      const lbl = r < 0.5 ? 'Healthy' : r < 0.6 ? 'Raised risk' : 'High risk';
-      stats.push(['Waist-to-height ratio', r.toFixed(2), `${lbl} (aim for under 0.50)`]);
-    }
-    stats.push(['Ponderal index', `${(wKg / (h ** 3)).toFixed(1)} kg/m³`, 'typical adult range 11 to 14']);
-
-    // gauge
-    const MIN = 12, MAX = 44;
-    const edges = [MIN, ...cats.filter(c => isFinite(c.max)).map(c => c.max), MAX];
-    const pct = v => Math.min(100, Math.max(0, (v - MIN) / (MAX - MIN) * 100));
-    const segs = cats.map((c, i) => `<i style="width:${pct(edges[i + 1]) - pct(edges[i])}%;background:${c.color}" title="${c.name}"></i>`).join('');
-    const ticks = edges.slice(1, -1).map(v => `<span style="left:${pct(v)}%">${v}</span>`).join('');
-
-    const waistNote = waistCm && waistCm / hCm >= 0.5
-      ? '<li>Your waist-to-height ratio suggests extra fat around the middle, which carries its own heart and diabetes risk. Walking after meals and cutting refined carbs and sugary drinks target it well.</li>' : '';
-    const cut = asian ? 'Asian cut-offs are used because South and East Asian bodies tend to carry more fat at a lower BMI.' : 'Standard WHO adult cut-offs are used.';
-
-    out.innerHTML = `
-      <div class="hero">
-        <div class="hero-row">
-          <div class="bmi-num"><small>Your BMI</small>${f1(bmi)}</div>
-          <div><span class="chip" style="background:${cat.color}">${cat.name}</span></div>
-        </div>
-        <div class="gauge">
-          <div class="pin" id="pin"><b>${f1(bmi)}</b></div>
-          <div class="bar">${segs}</div>
-          <div class="ticks">${ticks}</div>
-        </div>
-        <p>${info.body}</p>
-      </div>
-
-      <div class="stats">${stats.map(s => `<div class="stat"><span>${s[0]}</span><strong>${s[1]}</strong><em>${s[2]}</em></div>`).join('')}</div>
-
-      <div class="cols">
-        <div class="block">
-          <h2>Risk factors</h2>
-          <div class="level"><span class="pips">${[1,2,3,4,5].map(n => `<i style="${n <= info.pips ? `background:${cat.color}` : ''}"></i>`).join('')}</span>${info.level} health risk</div>
-          <ul>${info.risks.map(r => `<li>${r}</li>`).join('')}</ul>
-        </div>
-        <div class="block">
-          <h2>How to improve</h2>
-          <ul>${info.tips.map(t => `<li>${t}</li>`).join('')}${waistNote}</ul>
-        </div>
-      </div>
-
-      <p class="note">${cut} BMI does not separate muscle from fat, so athletes and very muscular people may read high, and older adults who have lost muscle may read lower than their real body fat. This tool is informational and not a diagnosis; talk to a doctor before making major changes.</p>`;
-
-    out.hidden = false;
-    const pin = $('#pin');
-    requestAnimationFrame(() => requestAnimationFrame(() => { pin.style.left = pct(bmi) + '%'; }));
-    if (window.matchMedia('(max-width:820px)').matches) out.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
-
-  syncUnits();
+  };
+  form.onreset = () => {
+    sample = true;
+    saved = false;
+    original = null;
+    setUnits(false);
+    $('#more').open = $('#guide').open = $('#guide').hidden = false;
+    fail('');
+    queueMicrotask(calculate);
+  };
+  setUnits(false);
+  calculate();
 })();

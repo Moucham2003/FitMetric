@@ -1,64 +1,59 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BMI and Body Health Check</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>FitMetric · BMI dashboard</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="script.js"></script>
 </head>
 <body>
-<main class="wrap">
-  <header class="top">
-    <h1>Body mass check</h1>
-    <p>Enter your height and weight to see your BMI, your body type, the health risks linked to it, and practical ways to improve.</p>
-  </header>
-
+<header><nav>
+  <strong class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#165949" stroke="none"/><path stroke="#cefa86" d="M5 19h7l4-10 5 18 4-11 2 3h4"/></svg>FitMetric</strong>
+  <button id="history"><svg viewBox="0 0 24 24"><path d="M3 5v5h5M3 10a9 9 0 1 1 2 8M12 7v5l3 2"/></svg>History</button>
+  <button id="print" aria-label="Print report" title="Print or save as PDF"><svg viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6z"/></svg></button>
+</nav></header>
+<main>
+  <h1>BMI dashboard</h1>
+  <p>Check your body mass index and track changes over time.</p>
   <div class="layout">
-    <form id="bmi-form" novalidate>
-      <div class="seg" role="radiogroup" aria-label="Units">
-        <label><input type="radio" name="unit" value="metric" checked><span>Metric (cm, kg)</span></label>
-        <label><input type="radio" name="unit" value="imperial"><span>Imperial (ft, lb)</span></label>
+    <form id="measure">
+      <div class="row"><h2>Measurements</h2><button type="reset">Reset</button></div>
+      <div class="units">
+        <label><input type="radio" name="unit" value="metric" checked><span>Metric</span></label>
+        <label><input type="radio" name="unit" value="imperial"><span>Imperial</span></label>
       </div>
-
-      <div class="field" id="h-metric">
-        <label for="cm">Height (cm)</label>
-        <input id="cm" type="number" inputmode="decimal" step="0.1" placeholder="170">
+      <div class="pair">
+        <label id="metric">Height<span class="field"><input type="number" step="any" id="cm" value="170" required>cm</span></label>
+        <label id="feet" hidden>Height<span class="field"><input type="number" id="ft" disabled required step="1">ft</span></label>
+        <label id="inches" hidden>Inches<span class="field"><input type="number" step="any" id="inch" disabled min="0" max="11.999">in</span></label>
+        <label>Weight<span class="field"><input type="number" step="any" id="wt" value="68" required><span id="mass">kg</span></span></label>
       </div>
-      <div class="field two" id="h-imperial" hidden>
-        <div><label for="ft">Height (ft)</label><input id="ft" type="number" inputmode="numeric" placeholder="5"></div>
-        <div><label for="in">Inches</label><input id="in" type="number" inputmode="decimal" step="0.1" placeholder="7"></div>
-      </div>
-
-      <div class="field">
-        <label for="wt" id="wt-label">Weight (kg)</label>
-        <input id="wt" type="number" inputmode="decimal" step="0.1" placeholder="68">
-      </div>
-
-      <fieldset>
-        <legend>Optional, for a more detailed result</legend>
-        <div class="two">
-          <div class="field"><label for="age">Age</label><input id="age" type="number" inputmode="numeric" placeholder="25"></div>
-          <div class="field"><label for="sex">Sex</label>
-            <select id="sex"><option value="">Not set</option><option value="m">Male</option><option value="f">Female</option></select>
-          </div>
+      <details id="more">
+        <summary>Additional details <small>Optional</small></summary>
+        <div class="pair">
+          <label>Age<input type="number" id="age" min="20" max="120" step="1" placeholder="20+"></label>
+          <label>Sex<select id="sex"><option value="">Unset</option><option value="m">Male</option><option value="f">Female</option></select></label>
         </div>
-        <div class="field">
-          <label for="waist" id="waist-label">Waist (cm)</label>
-          <input id="waist" type="number" inputmode="decimal" step="0.1" placeholder="80">
-        </div>
-        <label class="check"><input type="checkbox" id="asian"><span>Use Asian cut-offs (healthy range 18.5 to 22.9)</span></label>
-      </fieldset>
-
-      <p id="error" role="alert" hidden></p>
-      <button type="submit">Calculate</button>
+        <label>Waist<span class="field"><input type="number" step="any" id="waist"><span id="length">cm</span></span></label>
+        <label class="check"><input id="asian" type="checkbox"> Use Asian BMI cut-offs</label>
+      </details>
+      <button class="primary">Calculate BMI <span>→</span></button>
+      <p id="error" role="alert"></p>
+      <small>For adults aged 20 and older. Readings are saved on this device only when you choose to save.</small>
     </form>
-
-    <section id="results" aria-live="polite" hidden></section>
+    <section>
+      <article id="result" tabindex="-1" aria-live="polite"></article>
+      <div class="row actions"><small id="status" role="status"></small><button id="save">＋ Save reading</button></div>
+      <div id="stats"></div>
+      <details id="guide"><summary>Understanding your result</summary><div id="info"></div></details>
+    </section>
   </div>
+  <footer>BMI is a screening measure. It cannot distinguish fat from muscle or diagnose a condition. <a href="https://www.cdc.gov/bmi/adult-calculator/bmi-categories.html">CDC adult BMI guide ↗</a></footer>
 </main>
-<script src="script.js"></script>
+<dialog aria-labelledby="title">
+  <div class="row"><h2 id="title">Reading history</h2><button id="close" aria-label="Close">×</button></div>
+  <div id="entries"></div>
+</dialog>
 </body>
 </html>
