@@ -115,7 +115,7 @@ progress{accent-color:var(--lime);margin-top:24px}
 @media(prefers-reduced-motion:no-preference){
  .enter{animation:appear .24s ease-out}
  @keyframes appear{from{opacity:.6;transform:translateY(5px)}to{opacity:1;transform:none}}
- button{transition:background .16s,color .16s}
+ button:hover{transition:background .16s,color .16s}
 }
 @media(max-width:850px){
  #pages{max-width:620px;gap:4px;justify-content:space-between;flex-wrap:wrap}
@@ -164,3 +164,50 @@ progress{accent-color:var(--lime);margin-top:24px}
  #accountButton:not([hidden])~#history svg{display:block}
  #accountButton{padding:9px 6px}
 }
+
+/* Progress reports */
+#report{margin:24px 0}
+.report-tools,.report-tools .row,.breakdown>.row{flex-wrap:wrap}
+.period,.trend .row .row{gap:4px}
+#reportMessage{margin:16px 0;font-size:14px}
+.trend-layout{display:grid;grid-template-columns:2fr 1fr;gap:18px;margin-bottom:18px}
+.trend{padding:24px;min-width:0}
+.trend button{padding:7px 12px;background:transparent;border-color:#ffffff45;color:white}
+.trend .score{font-size:clamp(38px,5vw,60px);margin-top:12px}
+#plot{cursor:crosshair;touch-action:pan-y;margin-top:14px}
+#plot svg{width:100%;display:block}
+#scrub{width:100%;margin:12px 0 0;accent-color:var(--lime);cursor:pointer}
+#trendStats{margin:0;display:grid;gap:10px;align-content:space-around}
+#trendStats div+div{border-top:1px solid var(--line);padding-top:10px}
+#trendStats strong{display:block;font-size:24px;letter-spacing:-.03em}
+#grouping{width:auto;margin:0;height:40px;font-size:14px}
+.breakdown table{width:100%;border-collapse:collapse;margin:15px 0;font-size:14px;font-variant-numeric:tabular-nums}
+.breakdown :is(td,th){padding:14px 6px;text-align:right;border-bottom:1px solid var(--line)}
+.breakdown th:first-child{text-align:left}
+.breakdown thead{color:var(--muted)}
+@media screen and (max-width:850px){
+ .trend-layout{grid-template-columns:1fr}
+ #trendStats{grid-template-columns:1fr 1fr}
+ #trendStats div+div{border:0;padding:0}
+ .breakdown{padding:14px}
+ .breakdown table{font-size:12px;table-layout:fixed}
+ .breakdown :is(td,th){padding:10px 2px;overflow-wrap:anywhere}
+ .breakdown th:first-child{width:25%}
+ .breakdown thead th:nth-child(2){width:12%}
+ .period button,.trend button{padding:8px;font-size:13px}
+ .trend{padding:16px}
+}
+@media print{
+ #report .report-tools,#report button,#report select,#report input{display:none}
+ .trend-layout,.breakdown tr{break-inside:avoid}
+ #report .trend{print-color-adjust:exact}
+ .breakdown :is(td,th){padding:6px}
+}
+
+#plot{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:stretch;gap:6px}
+.bounds{display:flex;flex-direction:column;justify-content:space-between;color:#d4eae1;font-size:12px;padding-block:8px;white-space:nowrap}
+.bounds:has(span:last-child:empty){justify-content:center}
+@media(max-width:540px){.bounds{font-size:10px;padding-block:0}}
+@media print{#report .trend{color:white}.trend-layout{grid-template-columns:minmax(0,2fr) 1fr}}
+#report .trend button[aria-pressed=true]{background:var(--lime);color:#133b32}
+#report .period button[aria-pressed=true]{background:#145548;color:white}

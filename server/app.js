@@ -16,7 +16,7 @@ app.use((req, res, next) => {
   next();
 });
 app.get(['/', '/index.html'], (req, res) => res.type('html').send(html));
-for (const file of ['script.js', 'account.js', 'style.css']) {
+for (const file of ['script.js', 'account.js', 'analytics.js', 'style.css']) {
   app.get('/'+file, (req, res) => res.sendFile(path.join(root, file)));
 }
 app.use('/api/readings', scope, routes);

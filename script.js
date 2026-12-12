@@ -104,6 +104,7 @@
     calories: ['Daily calories', 'Explore how daily activity affects estimated maintenance energy.', 'Calculate calories'],
     nutrition: ['Nutrition', 'Adjust the balance of protein, carbohydrates and fat.', 'Calculate macros'],
     body: ['Body composition', 'Estimate fat mass and lean mass from your measurements.', 'Estimate composition'],
+    analytics: ['Progress report', 'Explore saved weight and BMI readings.', ''],
     goals: ['Weight goals', 'Compare your current weight with a goal you choose.', 'Update progress']
   };
   let page = 'dashboard';
@@ -112,7 +113,11 @@
   const needsProfile = () => energyPage() || page === 'body';
   const number = n => Math.round(n).toLocaleString('en-US');
 
+  let analytics;
   function choose(next) {
+    if (page === 'analytics') analytics?.clear();
+    $('.layout').hidden = next === 'analytics';
+    $('#report').hidden = next !== 'analytics';
     page = next;
     const [title, intro, action] = pages[page];
     $('#heading').textContent = title;
@@ -255,7 +260,18 @@
   };
   try { theme(localStorage.getItem('fitmetric.theme') === 'dark'); } catch { theme(false); }
 
+  let resetting = false;
   function render() {
+    if (resetting) return;
+    if (page === 'analytics') {
+      analytics ??= createAnalytics();
+      return analytics.load({
+        fetchRows: () => remote() ? api('GET') : history(),
+        source: account ? account.name : remote() ? 'Guest · MongoDB' : 'Guest · this browser',
+        goal: () => account ? account.goal : JSON.parse(localStorage.getItem(goalKey)),
+        imperial, weight
+      });
+    }
     if (!reading || (sample && page !== 'dashboard')) return empty('Enter your measurements and select '+pages[page][2]+'.');
     if (needsProfile() && (!reading.age || !reading.sex)) return empty('Enter age and sex under Additional details to use this calculator.');
     $('#guide').hidden = false;
@@ -418,8 +434,9 @@
             }
             if (saved && database === remote() && savedId === (database ? id : time)) {
               saved = false;
-              render();
+              if (page !== 'analytics') render();
             }
+            if (page === 'analytics') render();
             await showHistory();
           } catch { entries.textContent = 'Could not confirm deletion. Reopen History to check.'; }
         };
@@ -474,9 +491,13 @@
       $('#storage').value = mode;
       $('#protein').value = 20;
       $('#fat').value = 30;
-      choose(page);
-      calculate();
-      applyPreference();
+      resetting = true;
+      try {
+        choose(page);
+        calculate();
+        applyPreference();
+      } finally { resetting = false; }
+      render();
     });
   };
   function applyPreference() {
@@ -490,9 +511,12 @@
       account = user;
       storageNotice();
       if (!reset) {
+        const previous = imperial;
         applyPreference();
+        if (page === 'analytics' && previous === imperial) render();
         return;
       }
+      analytics?.clear();
       historyRequest++;
       if ($('#historyDialog').open) $('#historyDialog').close();
       $('#entries').replaceChildren();

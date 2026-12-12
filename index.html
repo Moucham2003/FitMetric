@@ -6,6 +6,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>FitMetric · Health calculators</title>
   <link rel="stylesheet" href="style.css">
+  <script defer src="analytics.js"></script>
   <script defer src="script.js"></script>
 </head>
 <body>
@@ -22,6 +23,7 @@
     <button id="nutrition">Nutrition</button>
     <button id="body">Body composition</button>
     <button id="goals">Goals</button>
+    <button id="analytics">Analytics</button>
   </div>
 </header>
 <main>
@@ -88,6 +90,44 @@
       <details id="guide"><summary>Understanding your result</summary><div id="info"></div></details>
     </section>
   </div>
+  <section id="report" hidden>
+    <div class="row report-tools">
+      <div class="row period" role="group" aria-label="Date range">
+        <button data-days="7">7 days</button><button data-days="30" aria-pressed="true">30 days</button>
+        <button data-days="90">90 days</button><button data-days="0">All time</button>
+      </div>
+      <div class="row">
+        <button id="csv">Export CSV</button>
+        <button id="pdf">Print / PDF</button>
+      </div>
+    </div>
+    <p id="reportMessage" role="status"></p>
+    <div id="reportContent" hidden>
+      <div class="trend-layout">
+        <article class="trend">
+          <div class="row">
+            <small id="chartTitle"></small>
+            <div class="row" role="group" aria-label="Chart metric">
+              <button id="trendWeight">Weight</button><button id="trendBmi">BMI</button>
+            </div>
+          </div>
+          <div id="pointValue" class="score"></div>
+          <small id="pointDate"></small>
+          <div id="plot"></div>
+          <div class="row" id="axis"></div>
+          <input id="scrub" type="range" min="0" step="1" aria-label="Inspect daily readings">
+        </article>
+        <div id="trendStats" class="panel"></div>
+      </div>
+      <div class="panel breakdown">
+        <div class="row"><h2 id="periodTitle">Weekly progress</h2>
+          <select id="grouping" aria-label="Group by"><option value="week">Weekly</option><option value="month">Monthly</option></select>
+        </div>
+        <table><thead><tr><th>Period</th><th>Days</th><th>Avg. weight</th><th>Avg. BMI</th><th>Weight change</th></tr></thead><tbody id="periodRows"></tbody></table>
+        <small>Each day uses its last saved reading. Change compares the first and last recorded days within each period. Weeks start on Monday. Missing days are skipped.</small>
+      </div>
+    </div>
+  </section>
   <footer>BMI is a screening measure. It cannot distinguish fat from muscle or diagnose a condition. <a href="https://www.cdc.gov/bmi/adult-calculator/bmi-categories.html">CDC adult BMI guide ↗</a></footer>
 </main>
 <dialog id="historyDialog" aria-labelledby="title">

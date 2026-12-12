@@ -31,6 +31,16 @@ For guest use, select **Reading history → MongoDB on this server** under Measu
 5. **Save reading** records weight and BMI. After two saves, open **History** to compare weight or BMI over the last 7, 30 or 90 entries. Readings are equally spaced regardless of date.
 6. The moon toggles dark mode. Use the printer icon to print or save the current result as a PDF.
 
+## Analytics and reports
+
+Choose **Analytics** to view saved readings for the active account or guest history. Use the 7-, 30- or 90-day filter, or choose All time. Date ranges include today in the browser's local time zone. Switch between weight and BMI, then move the pointer, tap a point or use the slider and arrow keys to inspect a day.
+
+The chart uses the last saved reading per local calendar day. Point spacing reflects elapsed days. Averages give each recorded day equal weight. Change compares the first and last recorded days in the selected range or period. One recorded day shows a dash for change. Weekly groups start on Monday. Monthly groups follow calendar months. The table includes only dates in the selected range, so edge periods can be partial.
+
+If you set a goal, the report compares the latest weight in the range with your current starting and target weights. Switching between a browser and MongoDB guest history changes the readings but keeps the same browser goal. Account goals remain separate.
+
+**Print / PDF** opens the browser print dialog with the selected report. **Export CSV** includes every saved reading in range, even multiple entries on one day. It uses UTC timestamps, kilograms and BMI regardless of display units. Exports contain personal measurements. Keep them private.
+
 ## Privacy
 
 Browser history stores weight, BMI and time. MongoDB mode sends height and weight only when you save. The server adds the timestamp and calculates BMI from the stored measurements. Guest goals and the theme remain in browser storage. Account goals are saved in MongoDB. Reset leaves saved records intact.
